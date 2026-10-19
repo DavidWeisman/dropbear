@@ -1,0 +1,38 @@
+# Progress Log — User/Password-Only Auth (plans/user-pass-auth-only.plan.md)
+
+Goal: implement full superplan. First principles. Parallelize with agents.
+
+## Strategy
+- File clusters are disjoint, so parallelize:
+  - M1+M2 (options/runopts cluster): default_options.h, runopts.h, svr-runopts.c, sysoptions.h  -> MAIN (me)
+  - M3 (auth-logic cluster): common-session.c, svr-auth.c, svr-authpasswd.c, svr-chansession.c  -> FORK agent
+  - M4 (tests): test/* -> after M1-3 build green
+  - M5 (manual e2e): me, after M4
+- Master switch: DROPBEAR_USER_PASS_AUTH_ONLY (default 1)
+- Fields: svr_opts.fixed_user / fixed_password / fixed_shell / fixed_home
+- Flags: -U user, -Z password, -S shell, -H home
+
+## Status
+- [2026-10-19] Plan read (5 milestones, 23 tasks). Starting M1+M2 (me) and M3 (fork) in parallel.
+- [2026-10-19] M1+M2 cluster edits DONE (me). M3 fork running. Build deferred until fork done.
+
+## Log
+- M1.1 default_options.h: added DROPBEAR_USER_PASS_AUTH_ONLY(=1) + FIXED_USER/PASSWORD/SHELL/HOME defines (after DROPBEAR_SVR_MULTIUSER).
+- M2.2 sysoptions.h: forced DROPBEAR_SVR_PUBKEY_AUTH/OPTIONS/PLUGIN = 0 under master switch, above PUBKEY_OPTIONS_BUILT (line 38).
+- M1.2 runopts.h: added char* fixed_user/password/shell/home to svr_runopts under #if. svr-runopts.c init: default from the #defines.
+- M1.3 svr-runopts.c: parse cases -U/-Z/-S/-H (next=&svr_opts.fixed_*); help text lines added.
+- M2.3 svr-runopts.c: -s parse case + help line wrapped in #if !DROPBEAR_USER_PASS_AUTH_ONLY.
+- M2.1 svr-runopts.c: end of svr_getopts exits if fixed_user/password empty (after -Q so help/ver/query still work).
+- M3 fork DONE: svr-auth.c shell-check bypass, svr-authpasswd.c fixed-cred compare, svr-chansession.c pty skip.
+- BUILD FIX: fork's fill_passwd edit in common-session.c referenced svr_opts, but that file links into
+  dbclient too (svr_opts is server-only) -> dbclient link failed. Reverted common-session.c to stock;
+  moved the identity fabrication into svr-auth.c checkusername() first-request branch (server-only, already
+  uses svr_opts). Plan task 3.1 updated to note the relocation.
+- [2026-10-19] M1+M2+M3 implemented. `make PROGS="dropbear dbclient"` clean (no errors/warnings). Smoke tests:
+  * help shows -U/-Z/-S/-H, omits -s
+  * no-cred start -> "Early exit: No login credentials configured..."
+  * -s -> "Invalid option -s"
+  * credentialed start -> "Not backgrounding" (listens)
+- NEXT: commit M1-M3, then M4 (automated tests) + M5 (manual e2e). M4.1 reconciliation: default-on switch
+  removes pubkey/system auth, so legacy test/ suite needs a baseline (switch-off) build; new suite targets
+  feature build with asyncssh password login.

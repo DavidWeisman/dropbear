@@ -622,10 +622,17 @@ static int sessionpty(struct ChanSess * chansess) {
 		dropbear_exit("Out of memory"); /* TODO disconnect */
 	}
 
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* Fixed-credential mode: the login name is not a real host account, so
+	 * skip the getpwnam() lookup and PTY chown; the tty is already owned by
+	 * the uid the dropbear process runs as. */
+	(void)pw;
+#else
 	pw = getpwnam(ses.authstate.pw_name);
 	if (!pw)
 		dropbear_exit("getpwnam failed after succeeding previously");
 	pty_setowner(pw, chansess->tty);
+#endif
 
 	/* Set up the rows/col counts */
 	sessionwinchange(chansess);

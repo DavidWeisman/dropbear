@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | draft |
+| Status | in-progress |
 | Created | 2026-10-19 |
 | Ticket | N/A |
 | Branch | fixed-credential-auth |
@@ -117,7 +117,7 @@ CLI flags (override compile-time per field):
 | `-S` | `<shell>` | Session shell |
 | `-H` | `<home>` | Session home dir |
 
-### 1.1 [ ] Add compile-time options to default_options.h
+### 1.1 [x] Add compile-time options to default_options.h *(completed 2026-10-19)*
 - **Files:** `src/default_options.h`
 - **What:** Add the five `#define`s from the Deliverable Spec with explanatory comments
   (including the "empty = unset" convention for user/password and a security note that an
@@ -126,7 +126,7 @@ CLI flags (override compile-time per field):
   builds unchanged (defines are not yet consumed).
 - **Dependencies:** None
 
-### 1.2 [ ] Add svr_runopts fields and default initialization
+### 1.2 [x] Add svr_runopts fields and default initialization *(completed 2026-10-19)*
 - **Files:** `src/runopts.h`, `src/svr-runopts.c`
 - **What:** Add `char *fixed_user; char *fixed_password; char *fixed_shell; char
   *fixed_home;` to the `svr_runopts` struct. In `svr_getopts()` init block (around
@@ -136,7 +136,7 @@ CLI flags (override compile-time per field):
 - **Acceptance:** Build succeeds; fields default to the compile-time values.
 - **Dependencies:** 1.1
 
-### 1.3 [ ] Parse -U/-Z/-S/-H and add help text
+### 1.3 [x] Parse -U/-Z/-S/-H and add help text *(completed 2026-10-19)*
 - **Files:** `src/svr-runopts.c`
 - **What:** Add `case 'U'/'Z'/'S'/'H'` to the parse switch (around
   `src/svr-runopts.c:229`), each setting `next = &svr_opts.fixed_*` (the existing
@@ -174,7 +174,7 @@ password auth, and honors `-s`. After this milestone, with the master switch on,
 refuses to start unless user+password are set, offers only password auth, and the `-s`
 flag no longer exists.
 
-### 2.1 [ ] Enforce mandatory credential at startup
+### 2.1 [x] Enforce mandatory credential at startup *(completed 2026-10-19)*
 - **Files:** `src/svr-runopts.c`
 - **What:** After the parse loop (after `src/svr-runopts.c:416`, alongside the other
   post-parse validation like the `restrict_group` check), under
@@ -185,7 +185,7 @@ flag no longer exists.
   run with `-U bob -Z secret` → proceeds to listen.
 - **Dependencies:** 1.3
 
-### 2.2 [ ] Force pubkey auth off under the master switch
+### 2.2 [x] Force pubkey auth off under the master switch *(completed 2026-10-19)*
 - **Files:** `src/sysoptions.h`
 - **What:** Where sysoptions.h derives/forces option consistency, add: under
   `#if DROPBEAR_USER_PASS_AUTH_ONLY`, `#undef DROPBEAR_SVR_PUBKEY_AUTH` /
@@ -197,7 +197,7 @@ flag no longer exists.
   PreferredAuthentications=publickey` attempt is rejected.
 - **Dependencies:** 1.1
 
-### 2.3 [ ] Remove the -s flag under the master switch
+### 2.3 [x] Remove the -s flag under the master switch *(completed 2026-10-19)*
 - **Files:** `src/svr-runopts.c`
 - **What:** Wrap the `-s` parse `case` and its `printhelp()` line so they are excluded
   when `DROPBEAR_USER_PASS_AUTH_ONLY` is on (e.g. `#if !DROPBEAR_USER_PASS_AUTH_ONLY`).
@@ -229,10 +229,15 @@ password against `/etc/shadow`. After this milestone, login succeeds only for th
 configured credential, the username need not exist on the host, and the session runs as
 the dropbear process's own uid with the configured shell/home.
 
-### 3.1 [ ] Fabricate session identity in fill_passwd
-- **Files:** `src/common-session.c`
-- **What:** In `fill_passwd()` (`src/common-session.c:656`), under
-  `#if DROPBEAR_USER_PASS_AUTH_ONLY`, bypass `getpwnam()` and populate `ses.authstate`:
+### 3.1 [x] Fabricate session identity *(completed 2026-10-19)*
+- **IMPLEMENTED IN `src/svr-auth.c` (not `common-session.c`).** `fill_passwd()` lives in
+  the shared `common-session.c`, which links into the client binary too, and `svr_opts`
+  is a server-only symbol — referencing it there breaks the `dbclient` link. So the
+  fabrication was done in `checkusername()` (`src/svr-auth.c`, server-only) at the
+  first-request branch, replacing the `fill_passwd(username)` call under
+  `#if DROPBEAR_USER_PASS_AUTH_ONLY`. `common-session.c` is left at stock.
+- **Files:** `src/svr-auth.c` (was: `src/common-session.c`)
+- **What:** Under `#if DROPBEAR_USER_PASS_AUTH_ONLY`, bypass `getpwnam()` and populate `ses.authstate`:
   `pw_name = m_strdup(username)` (arbitrary), `pw_uid = geteuid()`, `pw_gid = getegid()`,
   `pw_dir = m_strdup(svr_opts.fixed_home)`, `pw_shell = m_strdup(svr_opts.fixed_shell)`,
   `pw_passwd = m_strdup("x")` (non-empty sentinel; never used for crypt). Keep the
@@ -241,7 +246,7 @@ the dropbear process's own uid with the configured shell/home.
   configured shell/home and the process uid; no `getpwnam` dependency.
 - **Dependencies:** 1.2
 
-### 3.2 [ ] Bypass the shell-validity check in checkusername
+### 3.2 [x] Bypass the shell-validity check in checkusername *(completed 2026-10-19)*
 - **Files:** `src/svr-auth.c`
 - **What:** In `checkusername()` (shell-check block `src/svr-auth.c:306-335`), under
   `#if DROPBEAR_USER_PASS_AUTH_ONLY` skip the `/etc/shells` match (treat the configured
@@ -251,7 +256,7 @@ the dropbear process's own uid with the configured shell/home.
   login; checkusername returns success for the configured-identity path.
 - **Dependencies:** 3.1
 
-### 3.3 [ ] Replace password comparison with fixed-credential check
+### 3.3 [x] Replace password comparison with fixed-credential check *(completed 2026-10-19)*
 - **Files:** `src/svr-authpasswd.c`
 - **What:** In `svr_auth_password()` (`src/svr-authpasswd.c:51`), under
   `#if DROPBEAR_USER_PASS_AUTH_ONLY`, replace the crypt path: success requires
@@ -265,7 +270,7 @@ the dropbear process's own uid with the configured shell/home.
   password but wrong username → failure.
 - **Dependencies:** 3.1
 
-### 3.4 [ ] Skip PTY getpwnam/pty_setowner
+### 3.4 [x] Skip PTY getpwnam/pty_setowner *(completed 2026-10-19)*
 - **Files:** `src/svr-chansession.c`
 - **What:** At `src/svr-chansession.c:625-628`, under `#if DROPBEAR_USER_PASS_AUTH_ONLY`
   skip the `getpwnam(ses.authstate.pw_name)` lookup and the `pty_setowner()` call (the tty
