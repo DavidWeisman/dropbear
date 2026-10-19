@@ -35,6 +35,21 @@
 #define AUTH_TIMEOUT 300 /* we choose 5 minutes */
 #endif
 
+/* User/password-only auth forces public-key auth (and pubkey plugins) off so
+ * the configured credential is the only way in. Done here, after
+ * localoptions.h/default_options.h, so it overrides any earlier setting and is
+ * applied before the pubkey-derived macros below are computed. */
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+#undef DROPBEAR_SVR_PUBKEY_AUTH
+#define DROPBEAR_SVR_PUBKEY_AUTH 0
+#undef DROPBEAR_SVR_PUBKEY_OPTIONS
+#define DROPBEAR_SVR_PUBKEY_OPTIONS 0
+#ifdef DROPBEAR_PLUGIN
+#undef DROPBEAR_PLUGIN
+#define DROPBEAR_PLUGIN 0
+#endif
+#endif /* DROPBEAR_USER_PASS_AUTH_ONLY */
+
 #define DROPBEAR_SVR_PUBKEY_OPTIONS_BUILT ((DROPBEAR_SVR_PUBKEY_AUTH) && (DROPBEAR_SVR_PUBKEY_OPTIONS))
 
 #if !(NON_INETD_MODE || INETD_MODE)

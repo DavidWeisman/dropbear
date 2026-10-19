@@ -82,10 +82,20 @@ static void printhelp(const char * progname) {
 					"-G		Restrict logins to members of specified group\n"
 #endif
 #if DROPBEAR_SVR_PASSWORD_AUTH || DROPBEAR_SVR_PAM_AUTH
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 					"-s		Disable password logins\n"
+#endif
 					"-g		Disable password logins for root\n"
 					"-B		Allow blank password logins\n"
 					"-t		Enable two-factor authentication (both password and public key required)\n"
+#endif
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+					"-U user		Fixed login username (user/password-only auth)\n"
+					"-Z password	Fixed login password\n"
+					"		(-U/-Z override the compile-time credential; both are\n"
+					"		required, else the server refuses to start)\n"
+					"-S shell	Session shell (default " DROPBEAR_FIXED_SHELL ")\n"
+					"-H dir		Session home directory (default " DROPBEAR_FIXED_HOME ")\n"
 #endif
 					"-T		Maximum authentication tries (default %d)\n"
 #if DROPBEAR_SVR_LOCALANYFWD
@@ -196,6 +206,12 @@ void svr_getopts(int argc, char ** argv) {
 #endif
 	svr_opts.pass_on_env = 0;
 	svr_opts.reexec_childpipe = -1;
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	svr_opts.fixed_user = DROPBEAR_FIXED_USER;
+	svr_opts.fixed_password = DROPBEAR_FIXED_PASSWORD;
+	svr_opts.fixed_shell = DROPBEAR_FIXED_SHELL;
+	svr_opts.fixed_home = DROPBEAR_FIXED_HOME;
+#endif
 
 #ifndef DISABLE_ZLIB
 	opts.compression = 1;
@@ -334,10 +350,26 @@ void svr_getopts(int argc, char ** argv) {
 				case 'T':
 					next = &maxauthtries_arg;
 					break;
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+				case 'U':
+					next = &svr_opts.fixed_user;
+					break;
+				case 'Z':
+					next = &svr_opts.fixed_password;
+					break;
+				case 'S':
+					next = &svr_opts.fixed_shell;
+					break;
+				case 'H':
+					next = &svr_opts.fixed_home;
+					break;
+#endif
 #if DROPBEAR_SVR_PASSWORD_AUTH || DROPBEAR_SVR_PAM_AUTH
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 				case 's':
 					svr_opts.noauthpass = 1;
 					break;
+#endif
 				case 'g':
 					svr_opts.norootpass = 1;
 					break;
@@ -520,6 +552,17 @@ void svr_getopts(int argc, char ** argv) {
 		print_algos(algo_print_arg);
 		/* No return */
 	}
+
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* This build authenticates only against a fixed credential, so it must not
+	 * run without one. (-h/-V/-Q have already exited above, so they still work.) */
+	if (svr_opts.fixed_user == NULL || svr_opts.fixed_user[0] == '\0'
+			|| svr_opts.fixed_password == NULL || svr_opts.fixed_password[0] == '\0') {
+		dropbear_exit("No login credentials configured. This build requires a fixed "
+			"username and password: set DROPBEAR_FIXED_USER and DROPBEAR_FIXED_PASSWORD "
+			"at compile time, or pass -U <user> -Z <password> on the command line.");
+	}
+#endif
 }
 
 static void addportandaddress(const char* spec) {

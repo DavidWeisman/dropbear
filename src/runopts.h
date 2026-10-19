@@ -138,6 +138,16 @@ typedef struct svr_runopts {
 
 	int pass_on_env;
 
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* Fixed login credential (user/password-only auth). Each points either at a
+	 * compile-time default string or, if the matching flag was given, into argv.
+	 * user/password empty means "not set" (the server refuses to start). */
+	char *fixed_user;
+	char *fixed_password;
+	char *fixed_shell;
+	char *fixed_home;
+#endif
+
 } svr_runopts;
 
 extern svr_runopts svr_opts;
