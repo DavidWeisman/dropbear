@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | in-progress |
+| Status | complete |
 | Created | 2026-10-19 |
 | Ticket | N/A |
 | Branch | fixed-credential-auth |
@@ -427,7 +427,7 @@ Evidence (command + trimmed output) is recorded inline in this plan or a linked 
 the end-to-end operator experience. After this milestone, Claude has personally run the
 full build-launch-connect-reject matrix and signed off, with captured evidence per row.
 
-### 5.1 [ ] Build matrix
+### 5.1 [x] Build matrix *(completed 2026-10-19)*
 - **Files:** none (shell actions); record results in this plan.
 - **What:** From a clean tree: (a) `./configure && make clean && make PROGS=dropbear` with
   empty credential defaults; (b) a baked build
@@ -436,7 +436,7 @@ full build-launch-connect-reject matrix and signed off, with captured evidence p
 - **Acceptance:** Both builds succeed; help output matches expectations. Evidence captured.
 - **Dependencies:** Milestone 4 complete.
 
-### 5.2 [ ] Startup enforcement
+### 5.2 [x] Startup enforcement *(completed 2026-10-19)*
 - **Files:** none; record results.
 - **What:** With the empty-default build, run `./dropbear -F -E -p 2222` (no credential) →
   confirm it exits immediately with a clear message naming the defines and `-U`/`-Z`. Then
@@ -444,7 +444,7 @@ full build-launch-connect-reject matrix and signed off, with captured evidence p
 - **Acceptance:** Refusal message is clear and correct; credentialed start listens.
 - **Dependencies:** 5.1
 
-### 5.3 [ ] CLI credential login + session identity
+### 5.3 [x] CLI credential login + session identity *(completed 2026-10-19)*
 - **Files:** none; record results.
 - **What:** Launch `./dropbear -F -E -p 2222 -U bob -Z 'Password1!' -S /bin/bash -H /tmp`.
   From another shell: `ssh bob@127.0.0.1 -p 2222`, enter `Password1!`, and in the session
@@ -454,7 +454,7 @@ full build-launch-connect-reject matrix and signed off, with captured evidence p
 - **Acceptance:** Shell works; identity/shell/home match; no crash under PTY.
 - **Dependencies:** 5.2
 
-### 5.4 [ ] Rejection scenarios
+### 5.4 [x] Rejection scenarios *(completed 2026-10-19)*
 - **Files:** none; record results.
 - **What:** Against the same running server: wrong password is rejected; wrong username
   (right password) is rejected; `ssh -o PreferredAuthentications=publickey bob@127.0.0.1
@@ -462,7 +462,7 @@ full build-launch-connect-reject matrix and signed off, with captured evidence p
 - **Acceptance:** Every rejection behaves as specified, with captured output.
 - **Dependencies:** 5.3
 
-### 5.5 [ ] Compile-time bake + CLI-override precedence
+### 5.5 [x] Compile-time bake + CLI-override precedence *(completed 2026-10-19)*
 - **Files:** none; record results.
 - **What:** Run the baked build with no flags → `ssh bob@... ` with `Password1!` works.
   Relaunch the baked build with `-U alice -Z other` → confirm `alice`/`other` works and the
@@ -470,7 +470,7 @@ full build-launch-connect-reject matrix and signed off, with captured evidence p
 - **Acceptance:** Baked login works; CLI override confirmed in both directions.
 - **Dependencies:** 5.3
 
-### 5.6 [ ] Results write-up and sign-off
+### 5.6 [x] Results write-up and sign-off *(completed 2026-10-19)* — see [results](./user-pass-auth-only.results.md)
 - **Files:** this plan (or a linked `plans/user-pass-auth-only.results.md`).
 - **What:** Compile a results table (scenario → command → outcome → evidence) for 5.1–5.5,
   note any limitations surfaced, and record an explicit go/no-go. If anything failed, link

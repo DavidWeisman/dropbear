@@ -51,5 +51,14 @@ Goal: implement full superplan. First principles. Parallelize with agents.
 - RESULT: run_userpass_checks.py = 11/11 PASS against feature build + baked binary (login matrix, pubkey
   refused, -s gone, startup refusal, session identity pty on/off, baked login, CLI override both directions).
 - IN PROGRESS: verifying baseline (switch-off) build restores stock behavior (-s back, pubkey back, -U gone).
-- NEXT: confirm baseline build, commit M4, then M5 (results write-up / sign-off). Do NOT commit binaries
-  (dropbear, dbclient, dropbear_baked) or the exported .txt.
+- Baseline (switch-off) build verified: -s back, -U gone, builds clean. Feature build restored.
+- M4 committed (70cd0638). .gitignore updated for dropbear_baked / fakekey.pub / venv_setup.log / __pycache__.
+
+## Milestone 5 (manual e2e by Claude) — DONE
+- Drove real OpenSSH `ssh` against feature + baked binaries. Evidence captured in
+  plans/user-pass-auth-only.results.md. All scenarios PASS:
+  build/help, startup refusal+accept, login+identity (uid 1000, /bin/bash, /tmp), PTY (/dev/pts, no crash),
+  wrong-pw/wrong-user/pubkey all denied, -s invalid, baked login, CLI override both directions.
+- Verdict: GO. Plan status -> complete.
+
+## ALL MILESTONES COMPLETE (M1-M5). Commits: a5029cfc (M1-2), 746f38b1 (M3), 70cd0638 (M4), + M5.
