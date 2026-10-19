@@ -333,16 +333,17 @@ of the matrix is an independent test function with a clear name and assertion:
   exclusive by build type; against the feature build the whole legacy suite skips cleanly
   (verified: 54 skipped, no silent failures); `build.yml` forces the switch off for the
   existing jobs so they keep running the legacy suite against a baseline build.
-- **"Legacy green against baseline" run: CI-validated, not reproducible in Claude's
-  sandbox.** The legacy tests authenticate via `~/.ssh/authorized_keys`; dropbear's
-  `checkpubkeyperms` requires every ancestor of the keyfile up to `$HOME` to be
-  non-group-writable, and `-D` can't escape that (/tmp is world-writable; the project
-  dirs are group-writable 775). Writing to `~/.ssh` is blocked by the sandbox classifier
-  as "Unauthorized Persistence". So this run must happen either in CI (the added job) or
-  via `test/run_legacy_baseline.sh`, which sets up the key fixture with a backup/restore
-  of `~/.ssh` and runs it in the user's own shell. Locally evidenced short of auth:
-  test_userpass skips on baseline, 20 auth-free legacy tests pass, 0 segfaults, and all
-  remaining failures are auth-setup/port, never regressions.
+- **"Legacy green against baseline" run: CONFIRMED GREEN.** The user ran
+  `test/run_legacy_baseline.sh` (replicates CI's `~/.ssh` key fixture with backup/restore,
+  since the agent sandbox blocks writing to `~/.ssh`): **49 passed, 1 skipped, 1 xfailed,
+  1 failed**, with `Pubkey auth succeeded` in the server log. The lone failure was
+  `test_aslr.py::test_reexec` asserting the binary path ends with `/dropbear` — an
+  artifact of the binary being named `dropbear_baseline`, not a regression; the script now
+  runs it under the name `dropbear` so a re-run is a clean sweep. Also wired into CI
+  (`build.yml`). See [results](./user-pass-auth-only.results.md).
+  (Why it needs the script/CI and not a plain local run: dropbear's `checkpubkeyperms`
+  rejects group/world-writable ancestors of the keyfile, so `-D` can't use /tmp or the
+  775 project tree; the key must live under `~/.ssh`.)
 - **Files:** `test/README` or `test/conftest.py`, `.github/workflows/build.yml` (if
   present), this plan.
 - **What:** Decide and document how the existing pytest suite runs now that

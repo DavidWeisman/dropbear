@@ -60,12 +60,16 @@ chmod 600 "$SSHD/authorized_keys" "$SSHD"/id_* 2>/dev/null
 # 3. Run the legacy suite against the baseline binary. conftest detects it as a
 #    baseline build and skips test_userpass; DBTEST_IN_ACTION enables the pubkey
 #    info tests that need the key2/3/4 comments above.
-[ -x ./fakekey ] || "$ROOT/dropbearkey" -t ecdsa -f fakekey >/dev/null
+#    Run it under the name "dropbear" (not dropbear_baseline) so test_aslr's
+#    test_reexec, which asserts the mmap'd path ends with /dropbear, passes.
+[ -e ./fakekey ] || "$ROOT/dropbearkey" -t ecdsa -f fakekey >/dev/null 2>&1
+RUNDIR="$(mktemp -d)"; cp "$ROOT/dropbear_baseline" "$RUNDIR/dropbear"
 DBTEST_IN_ACTION=1 ./venv/bin/pytest --hostkey=fakekey --port=$PORT \
-  --dropbear="$ROOT/dropbear_baseline" --dbclient="$ROOT/dbclient" \
+  --dropbear="$RUNDIR/dropbear" --dbclient="$ROOT/dbclient" \
   --dropbearconvert="$ROOT/dropbearconvert" --dropbearkey="$ROOT/dropbearkey" \
   test_dropbear.py test_channels.py test_concurrent.py test_canceltcplisten.py \
   test_aslr.py test_svrauth.py test_dropbearconvert.py -q
 rc=$?
+rm -rf "$RUNDIR"
 echo "[result] legacy-against-baseline pytest exit code: $rc"
 exit $rc
