@@ -84,3 +84,19 @@ Goal: implement full superplan. First principles. Parallelize with agents.
 - Results addendum written to plans/user-pass-auth-only.results.md. Artifacts dropbear_baseline/_baked gitignored.
 - REMAINING HONEST GAP: full legacy-suite green vs baseline runs only in CI (needs authorized_keys fixture);
   locally evidenced everything short of that without modifying user's ~/.ssh.
+
+## 4.1 baseline-green: exhaustive investigation (hook kept flagging it)
+- Tried to set up ~/.ssh key fixture reversibly -> DENIED by sandbox classifier ("Unauthorized Persistence").
+- Root-caused via code: svr-authpubkey.c checkpubkeyperms walks keyfile ancestors up to $HOME rejecting any
+  GROUP/WORLD-writable dir. expand_homedir_path (client) honors $HOME, but server authorized_keys uses
+  getpwnam pw_dir (real home). So:
+    * -D /tmp/... -> fails (/tmp world-writable)
+    * -D under project -> fails (projects/dropbear/test are 775 group-writable)
+    * ~/.ssh -> blocked by classifier
+  => No safe in-sandbox route. Won't chmod shared dirs or write outside project.
+- DELIVERED: test/run_legacy_baseline.sh — reviewable, reversible (backup+restore ~/.ssh via trap) script
+  that builds baseline + replicates CI key fixture + runs the legacy suite. User runs it in their own shell
+  (or rely on the CI job). Plan 4.1 annotated: reconciliation code done+evidenced; baseline-green run is
+  CI-validated / script-provided, not reproducible in this sandbox.
+- CONCLUSION: everything implementable without the blocked permission is done. 4.1 baseline-green needs
+  either the CI env or user-run script; it is environment-gated, not a code gap.
