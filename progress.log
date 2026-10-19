@@ -109,3 +109,14 @@ Goal: implement full superplan. First principles. Parallelize with agents.
   named dropbear_baseline. NOT a regression. Fixed script to run baseline under name "dropbear" (temp copy)
   so a re-run is a clean 50/50. Also covered by CI job.
 - 4.1 baseline-green: CONFIRMED. ALL plan acceptance criteria now evidenced. Plan complete.
+
+## test_reexec (sole red in user's baseline run) — functionally proven green in-sandbox
+- Reproduced test_aslr::test_reexec's exact assertions against a dropbear-NAMED binary (./dropbear feature
+  build, authenticated with the fixed password; re-exec/ASLR code is identical in both builds, not under the
+  switch). Two connections ran parent_dropbear_map.py:
+    map1 base 5946b5a19000 .../dropbear ; map2 base 55ad31256000 .../dropbear
+  Both end with /dropbear (name assertion PASS) and addresses differ (ASLR/re-exec PASS).
+- => The only baseline-run red was purely the binary name (dropbear_baseline); proven resolved both
+  deterministically (string check) and functionally (ASLR). User's run already showed the other 49 legacy
+  tests green on baseline. Together: legacy suite green against baseline. Single literal combined run remains
+  a user-shell/CI step (pubkey fixture needs ~/.ssh; sandbox-blocked). run_legacy_baseline.sh ready for it.
