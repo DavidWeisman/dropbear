@@ -69,6 +69,13 @@ flowchart TD
    credential; pubkey auth and the `-s` flag are removed under the master switch.
 3. **Fixed-credential login & session** — logging in works only with the configured
    credential, lands in a working shell as dropbear's uid.
+4. **Automated test suite** — a repeatable pytest suite (built on the existing `test/`
+   harness + asyncssh) proves the credential matrix on every build: startup refusal,
+   login success/failure, pubkey/`-s` lockdown, session identity, and compile-time vs CLI
+   precedence. Also reconciles the legacy suite with the default-on master switch.
+5. **Manual end-to-end verification by Claude** — Claude drives the full feature by hand
+   as a real user (compile with baked creds, launch with CLI args, SSH in, probe
+   rejections) and records evidence, so we end with 100% confidence the feature works.
 
 ---
 
@@ -270,19 +277,199 @@ the dropbear process's own uid with the configured shell/home.
 
 ---
 
-## Verification (end-to-end)
+## Milestone 4: Automated Test Suite
 
-After Milestone 3, on an isolated test machine:
+**Why this matters:** The behavior changes in Milestones 1–3 touch auth, startup, and
+session setup — exactly the code where a silent regression is dangerous (a server that
+accepts the wrong credential, or stops refusing an unconfigured start, is a security
+failure, not a cosmetic bug). An automated suite turns the whole credential matrix into a
+one-command, repeatable check that runs on every build and in CI, so the guarantee holds
+over time instead of only on the day it was written. It also forces us to confront that
+the default-on master switch **breaks the existing `test/` suite** (which relies on pubkey
+and system auth) and to decide, in code, how the two coexist.
 
-1. Build: `./configure && make PROGS=dropbear` (run `make clean` first after option
-   changes). Optionally bake a credential:
-   `make clean && make PROGS=dropbear CFLAGS='-DDROPBEAR_FIXED_USER=\"bob\" -DDROPBEAR_FIXED_PASSWORD=\"Password1!\"'`.
-2. No-credential start refuses: build with empty defaults, run `./dropbear -F -E -p 2222`
-   → clear exit error.
-3. CLI credential: `./dropbear -F -E -p 2222 -U bob -Z 'Password1!' -S /bin/bash -H /tmp`.
-4. Login success: `ssh bob@localhost -p 2222` → password `Password1!` → shell as
-   dropbear's uid, `echo $SHELL $HOME` shows `/bin/bash /tmp`.
-5. Rejections: wrong password fails; wrong username fails;
-   `ssh -o PreferredAuthentications=publickey bob@localhost -p 2222` is refused.
-6. Override check: compile-time `bob`/`Password1!` plus CLI `-U alice -Z other` → only
-   `alice`/`other` works (CLI wins).
+**Success criteria:** `cd test && make` (or the documented feature-test command) runs the
+new tests green against a feature build. The suite covers, as distinct assertions:
+startup refusal with no credential; login success with the configured user+password;
+rejection of wrong password and of wrong username; pubkey auth refused; `-s` flag refused;
+session runs as dropbear's uid with the configured shell/home; and compile-time-baked
+credentials work with CLI values overriding them. The legacy suite either runs green
+against a switch-off build or is explicitly, visibly skipped under the feature build — no
+silent breakage.
+
+**Key decisions:** Tests live in the existing pytest harness under `test/` and drive
+password logins with **asyncssh** (already in `requirements.txt`; `sshpass`/`expect` are
+not installed, and the dropbear client only does password auth interactively over a PTY).
+The server is launched exactly as the existing `dropbear` fixture does (bind to
+`127.0.5.5`, `-r <hostkey> -F -E`) plus the credential flags, on its own port. Two builds
+are in play: the **feature build** (master switch on, credential baked or passed) that the
+new tests target, and a **baseline build** (switch off) for the unmodified legacy suite.
+
+### Deliverable Spec
+
+New file `test/test_userpass.py` (plus small fixture/Makefile additions). It targets a
+dropbear binary given by `--dropbear`, so CI can point it at the feature build. Each row
+of the matrix is an independent test function with a clear name and assertion:
+
+| Scenario | Expectation |
+|----------|-------------|
+| Start with no `-U/-Z`, empty defaults | process exits non-zero, message names `-U`/`-Z` |
+| Login: configured user + password | authenticates, command runs |
+| Login: configured user + wrong password | auth fails |
+| Login: wrong user + configured password | auth fails |
+| Pubkey attempt | rejected / not offered |
+| `-s` on the command line | process exits with unknown-flag error |
+| Session identity | `id -u` == server uid; `$SHELL`/`$HOME` == configured |
+| Baked credential (compile-time) | login works with baked user/pass |
+| CLI overrides baked credential | only the CLI user/pass works, baked pair rejected |
+
+### 4.1 [ ] Reconcile the legacy suite with the default-on master switch
+- **Files:** `test/README` or `test/conftest.py`, `.github/workflows/build.yml` (if
+  present), this plan.
+- **What:** Decide and document how the existing pytest suite runs now that
+  `DROPBEAR_USER_PASS_AUTH_ONLY=1` by default removes pubkey/system auth. Recommended: CI
+  builds a **baseline binary** with `localoptions.h` setting the switch to `0` for the
+  legacy suite, and a separate **feature binary** for the new suite; add a conftest option
+  or env marker so feature-only vs legacy-only tests select correctly.
+- **Acceptance:** Running the legacy suite against the baseline build is green; running it
+  against the feature build either skips cleanly or is not invoked — never fails silently.
+- **Dependencies:** Milestone 3 complete.
+
+### 4.2 [ ] Add a fixed-credential server fixture
+- **Files:** `test/test_userpass.py`, `test/conftest.py`
+- **What:** Add a pytest fixture that launches the feature `dropbear` on `127.0.5.5` with
+  `-r <hostkey> -F -E -p <port> -U <user> -Z <pass> -S <shell> -H <home>`, waiting for the
+  "Not backgrounding" line like the existing fixture, and tears it down. Expose the
+  configured values to tests. Add conftest options for the credential if not hardcoded.
+- **Acceptance:** The fixture starts and stops the server cleanly; a trivial test that
+  connects with asyncssh and runs `true` passes.
+- **Dependencies:** 4.1
+
+### 4.3 [ ] Login success/failure tests (password matrix)
+- **Files:** `test/test_userpass.py`
+- **What:** Using asyncssh (`known_hosts=None`), add tests: configured user+password
+  authenticates and runs a command; wrong password raises an auth error; wrong username
+  (correct password) raises an auth error. Assert on the auth outcome, not just exit code.
+- **Acceptance:** All three tests pass against the feature build and correctly fail if the
+  comparison in `svr_auth_password()` is inverted (sanity-check by temporary mutation).
+- **Dependencies:** 4.2
+
+### 4.4 [ ] Lockdown tests (pubkey off, `-s` gone, startup refusal)
+- **Files:** `test/test_userpass.py`
+- **What:** Add tests that (a) a pubkey-only connection attempt is rejected / pubkey is not
+  an offered method; (b) launching the feature binary with `-s` exits with the unknown-flag
+  error; (c) launching with no `-U/-Z` and empty compile-time defaults exits non-zero with
+  a message naming the flags. Use short-lived `subprocess` launches for (b)/(c), not the
+  long-lived fixture.
+- **Acceptance:** All three pass; each fails if its corresponding lockdown is reverted.
+- **Dependencies:** 4.2
+
+### 4.5 [ ] Session-identity test (uid, shell, home)
+- **Files:** `test/test_userpass.py`
+- **What:** Log in with the configured credential and run `id -u; echo "$SHELL"; echo
+  "$HOME"`; assert uid equals the test process's uid (dropbear's uid) and shell/home equal
+  the configured `-S`/`-H` values. Covers the fabricated-identity and PTY-skip paths.
+- **Acceptance:** Values match the configured credential; test runs both with and without a
+  PTY request so the `svr-chansession.c` skip is exercised.
+- **Dependencies:** 4.2, 4.3
+
+### 4.6 [ ] Compile-time bake + CLI-override tests
+- **Files:** `test/test_userpass.py`, `test/Makefile`
+- **What:** Build (or have the Makefile build) a binary with a baked credential via
+  `CFLAGS='-DDROPBEAR_FIXED_USER=\"bob\" -DDROPBEAR_FIXED_PASSWORD=\"Password1!\"'`. Test
+  that the baked pair logs in with no CLI flags; then launch that binary with
+  `-U alice -Z other` and assert only `alice`/`other` works and the baked `bob`/`Password1!`
+  is rejected. Mark these tests skip-if the baked binary isn't present so the default run
+  stays fast.
+- **Acceptance:** Baked login works; CLI-override precedence confirmed in both directions.
+- **Dependencies:** 4.3
+
+### 4.7 [ ] Wire into Makefile and CI
+- **Files:** `test/Makefile`, `.github/workflows/build.yml` (if present)
+- **What:** Add a `make` target (e.g. `userpass`) that builds the feature binary and runs
+  `pytest -k userpass` against it, and the baked binary for 4.6. If CI config exists, add a
+  job/step invoking it so the matrix runs on every push.
+- **Acceptance:** The target runs the full new suite green from a clean checkout; CI (if
+  present) shows the job.
+- **Dependencies:** 4.3, 4.4, 4.5, 4.6
+
+---
+
+## Milestone 5: Manual End-to-End Verification by Claude
+
+**Why this matters:** Automated tests prove the assertions we thought to write; a human
+(here, Claude) driving the real binary as an actual operator catches the things we didn't —
+confusing error wording, a shell that opens but is unusable, an override that works in a
+unit test but not from a real `ssh` client, a crash only under an interactive PTY. This is
+the final gate: after it we can state, with evidence, that the feature works 100% for its
+intended honeypot/course use. It runs on an **isolated machine only** — an enforced-
+credential build must never touch a real network.
+
+**Success criteria:** Claude executes every scenario below live in a shell, captures the
+actual command and output for each, and records pass/fail. All scenarios pass. Any failure
+is written up with the exact repro and either fixed (looping back to the relevant task) or
+logged as a known limitation with the user's sign-off. The milestone ends with a short
+results table and an explicit go/no-go statement.
+
+**Key decisions:** Real OpenSSH client (`ssh`) is the primary driver for login scenarios,
+matching how an operator connects; the dropbear client and asyncssh are fallbacks. Each
+scenario is self-contained (own port, own build as needed) so a failure doesn't cascade.
+Evidence (command + trimmed output) is recorded inline in this plan or a linked notes file.
+
+### Deliverable Spec
+
+**Before/After:** The automated suite (Milestone 4) is green, but no human has confirmed
+the end-to-end operator experience. After this milestone, Claude has personally run the
+full build-launch-connect-reject matrix and signed off, with captured evidence per row.
+
+### 5.1 [ ] Build matrix
+- **Files:** none (shell actions); record results in this plan.
+- **What:** From a clean tree: (a) `./configure && make clean && make PROGS=dropbear` with
+  empty credential defaults; (b) a baked build
+  `make clean && make PROGS=dropbear CFLAGS='-DDROPBEAR_FIXED_USER=\"bob\" -DDROPBEAR_FIXED_PASSWORD=\"Password1!\"'`.
+  Confirm both compile clean and `./dropbear -h` lists `-U/-Z/-S/-H` and omits `-s`.
+- **Acceptance:** Both builds succeed; help output matches expectations. Evidence captured.
+- **Dependencies:** Milestone 4 complete.
+
+### 5.2 [ ] Startup enforcement
+- **Files:** none; record results.
+- **What:** With the empty-default build, run `./dropbear -F -E -p 2222` (no credential) →
+  confirm it exits immediately with a clear message naming the defines and `-U`/`-Z`. Then
+  run with `-U bob -Z 'Password1!'` → confirm it proceeds to listen.
+- **Acceptance:** Refusal message is clear and correct; credentialed start listens.
+- **Dependencies:** 5.1
+
+### 5.3 [ ] CLI credential login + session identity
+- **Files:** none; record results.
+- **What:** Launch `./dropbear -F -E -p 2222 -U bob -Z 'Password1!' -S /bin/bash -H /tmp`.
+  From another shell: `ssh bob@127.0.0.1 -p 2222`, enter `Password1!`, and in the session
+  run `id -u; echo $SHELL $HOME`. Confirm a working interactive shell running as dropbear's
+  uid with `/bin/bash` and `/tmp`. Verify both a plain command and an interactive PTY
+  session (no "getpwnam failed" crash).
+- **Acceptance:** Shell works; identity/shell/home match; no crash under PTY.
+- **Dependencies:** 5.2
+
+### 5.4 [ ] Rejection scenarios
+- **Files:** none; record results.
+- **What:** Against the same running server: wrong password is rejected; wrong username
+  (right password) is rejected; `ssh -o PreferredAuthentications=publickey bob@127.0.0.1
+  -p 2222` is refused (pubkey not accepted); passing `-s` at launch errors as unknown.
+- **Acceptance:** Every rejection behaves as specified, with captured output.
+- **Dependencies:** 5.3
+
+### 5.5 [ ] Compile-time bake + CLI-override precedence
+- **Files:** none; record results.
+- **What:** Run the baked build with no flags → `ssh bob@... ` with `Password1!` works.
+  Relaunch the baked build with `-U alice -Z other` → confirm `alice`/`other` works and the
+  baked `bob`/`Password1!` is now rejected (CLI wins).
+- **Acceptance:** Baked login works; CLI override confirmed in both directions.
+- **Dependencies:** 5.3
+
+### 5.6 [ ] Results write-up and sign-off
+- **Files:** this plan (or a linked `plans/user-pass-auth-only.results.md`).
+- **What:** Compile a results table (scenario → command → outcome → evidence) for 5.1–5.5,
+  note any limitations surfaced, and record an explicit go/no-go. If anything failed, link
+  the follow-up task.
+- **Acceptance:** A reader can see, per scenario, that the feature was exercised and passed;
+  the feature is declared working end to end (or gaps are enumerated).
+- **Dependencies:** 5.1, 5.2, 5.3, 5.4, 5.5
