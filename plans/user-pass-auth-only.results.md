@@ -39,6 +39,31 @@ baked ones.
 | 5.5 | CLI overrides baked (new works) | `dropbear_baked -U alice -Z other`, `ssh alice@…` | rc=0, `ALICE_OK` | PASS |
 | 5.5 | CLI overrides baked (old rejected) | same server, `ssh bob@…` (baked pw) | `Permission denied`, rc=255 | PASS |
 
+## Addendum — pytest suite, mutation checks, legacy reconciliation (post-review)
+
+After the initial sign-off, pip was bootstrapped into `test/venv` (pytest 9.1.1 +
+asyncssh 2.24.1) so the pytest-based acceptance criteria could be exercised directly:
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Real pytest suite (feature + baked) | `pytest test_userpass.py --dropbear-baked=../dropbear_baked` | **11 passed** |
+| 4.3 mutation — invert password compare (`==0`→`!=0`), rebuild | `pytest -k "login or smoke"` | **3 failed** (correct creds rejected, wrong pw accepted) — assertions are not vacuous; then reverted + rebuilt |
+| 4.4 mutation — re-enable `-s` (remove its guard), rebuild | `pytest -k dash_s` | **1 failed** (lockdown detected as reverted); then reverted + rebuilt |
+| Post-revert | `pytest test_userpass.py` | **11 passed** (source `git diff` clean) |
+| 4.1 — feature build skips legacy cleanly | `pytest .` (whole dir, `--dropbear=../dropbear`) | 9 passed, 54 skipped; every legacy file skipped with reason, **no silent failures** |
+| 4.1 — baseline build skips feature suite | `pytest .` (`--dropbear=../dropbear_baseline`) | `test_userpass` skipped with reason; 20 auth-free legacy tests passed; **0 segfaults** |
+
+**4.1 caveat (honest):** against the baseline binary, the server-auth legacy tests
+(channels, netcat, pty roundtrips) fail locally with `PermissionDenied` / dbclient
+non-zero — because they need an `~/.ssh/authorized_keys` fixture that CI's
+`DBTEST_IN_ACTION` "keys" step sets up, and which was deliberately **not** created here
+to avoid modifying the user's real SSH config. The failures are uniformly auth-setup
+(plus a few `Address already in use` from back-to-back runs), never crashes or logic
+regressions — the baseline build is the stock code via the `#else` branches. A direct
+check also confirmed the baseline binary still segfault-free. Full legacy green against
+the baseline is what the added CI job (`build.yml`, switch forced off for existing jobs)
+provides in the proper environment.
+
 ## Notes / limitations (as designed, signed off during planning)
 - Sessions run as the uid `dropbear` itself runs as (here uid 1000). Launched as
   root, logins would be root shells — run as an unprivileged user. (Decision:

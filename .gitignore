@@ -34,4 +34,5 @@ tags
 /test/venv_setup.log
 /test/__pycache__/
 /dropbear_baked
+/dropbear_baseline
 .vscode/

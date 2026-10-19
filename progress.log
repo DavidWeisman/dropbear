@@ -61,4 +61,26 @@ Goal: implement full superplan. First principles. Parallelize with agents.
   wrong-pw/wrong-user/pubkey all denied, -s invalid, baked login, CLI override both directions.
 - Verdict: GO. Plan status -> complete.
 
-## ALL MILESTONES COMPLETE (M1-M5). Commits: a5029cfc (M1-2), 746f38b1 (M3), 70cd0638 (M4), + M5.
+## ALL MILESTONES COMPLETE (M1-M5). Commits: a5029cfc (M1-2), 746f38b1 (M3), 70cd0638 (M4), a97318c8 (M5).
+
+## Post-review hardening (Stop-hook feedback: pytest never run, 4.1/4.3/4.4 lacked evidence)
+- Re-read progress.log (was only written before).
+- Bootstrapped pip via get-pip.py into test/venv; installed pytest 9.1.1 + asyncssh 2.24.1 (network available).
+- REAL PYTEST RUN: test_userpass.py --dropbear-baked=../dropbear_baked => 11 passed (incl baked + override). (gap#1, 4.6)
+- 4.3 mutation: inverted the password compare (==0 -> !=0), rebuilt; pytest login+smoke => 3 FAILED
+  (correct creds rejected, wrong pw accepted). Reverted + rebuilt. Assertions proven non-vacuous.
+- 4.4 mutation: removed the -s guard (re-enabled -s), rebuilt; test_dash_s_flag_removed => FAILED. Reverted + rebuilt.
+- 4.1 half A (feature build): full `pytest test/` => 9 passed, 54 skipped; ALL legacy files skip cleanly with
+  reason "legacy suite needs a baseline build", no silent failures.
+- 4.1 half B (baseline build): ./dropbear_baseline built. `pytest . --dropbear=../dropbear_baseline`:
+  test_userpass skipped cleanly; 20 auth-free legacy tests passed; 0 segfaults. Server-auth legacy tests
+  fail locally with PermissionDenied because they need ~/.ssh/authorized_keys (CI DBTEST_IN_ACTION keys
+  step) which I deliberately did NOT create (would modify the user's real SSH config). Failures are all
+  auth-setup/port-collision, not regressions. Full legacy green = the CI job's job.
+- Confirmed baseline binary has no segfault; -D abs path does NOT override dropbear's ~/.ssh ownership
+  checks, so local pubkey legacy run isn't possible without touching real ~/.ssh (declined).
+- After mutations: source reverted clean (git diff empty), feature rebuilt, full suite green again (11 passed).
+- CLEANUP: removed my test 127.0.5.5 line from ~/.ssh/known_hosts (dbclient -y had added it); no stray procs.
+- Results addendum written to plans/user-pass-auth-only.results.md. Artifacts dropbear_baseline/_baked gitignored.
+- REMAINING HONEST GAP: full legacy-suite green vs baseline runs only in CI (needs authorized_keys fixture);
+  locally evidenced everything short of that without modifying user's ~/.ssh.
