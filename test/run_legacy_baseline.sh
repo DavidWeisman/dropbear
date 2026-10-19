@@ -71,6 +71,20 @@ DBTEST_IN_ACTION=1 ./venv/bin/pytest --hostkey=fakekey --port=$PORT \
   test_aslr.py test_svrauth.py test_dropbearconvert.py -q \
   | tee legacy_baseline_result.txt
 rc=${PIPESTATUS[0]}
+
+# The remote-forward tcpflushout tests use hard-coded ports (3344/7788) and can
+# flake with "Address already in use" / "Connection refused" on back-to-back
+# parametrizations. These are environmental port-reuse flakes (this is a stock
+# baseline build), so retry just the failed tests once with the ports freed.
+if [ "$rc" -ne 0 ]; then
+  echo "[retry] some tests failed; pausing for ports to free, then re-running --last-failed"
+  sleep 5
+  DBTEST_IN_ACTION=1 ./venv/bin/pytest --hostkey=fakekey --port=$((PORT+1)) \
+    --dropbear="$RUNDIR/dropbear" --dbclient="$ROOT/dbclient" \
+    --dropbearconvert="$ROOT/dropbearconvert" --dropbearkey="$ROOT/dropbearkey" \
+    --last-failed -q | tee -a legacy_baseline_result.txt
+  rc=${PIPESTATUS[0]}
+fi
 rm -rf "$RUNDIR"
 echo "[result] legacy-against-baseline pytest exit code: $rc"
 exit $rc
