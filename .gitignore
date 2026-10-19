@@ -32,6 +32,7 @@ tags
 /test/fakekey
 /test/fakekey.pub
 /test/venv_setup.log
+/test/legacy_baseline_result.txt
 /test/__pycache__/
 /dropbear_baked
 /dropbear_baseline

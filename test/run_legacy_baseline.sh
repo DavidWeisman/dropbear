@@ -68,8 +68,9 @@ DBTEST_IN_ACTION=1 ./venv/bin/pytest --hostkey=fakekey --port=$PORT \
   --dropbear="$RUNDIR/dropbear" --dbclient="$ROOT/dbclient" \
   --dropbearconvert="$ROOT/dropbearconvert" --dropbearkey="$ROOT/dropbearkey" \
   test_dropbear.py test_channels.py test_concurrent.py test_canceltcplisten.py \
-  test_aslr.py test_svrauth.py test_dropbearconvert.py -q
-rc=$?
+  test_aslr.py test_svrauth.py test_dropbearconvert.py -q \
+  | tee legacy_baseline_result.txt
+rc=${PIPESTATUS[0]}
 rm -rf "$RUNDIR"
 echo "[result] legacy-against-baseline pytest exit code: $rc"
 exit $rc
