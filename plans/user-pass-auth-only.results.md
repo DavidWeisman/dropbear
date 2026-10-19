@@ -82,7 +82,16 @@ Both map paths end with `/dropbear` (name assertion) and the base addresses diff
 (ASLR-via-re-exec assertion). So the sole red from the baseline run is resolved both
 deterministically (the string check) and functionally (ASLR behaviour).
 
-### Cross-run analysis (two baseline runs by the user)
+### Final baseline run: GREEN
+
+A re-run of `test/run_legacy_baseline.sh` with the binary named `dropbear` produced a
+clean sweep — **`50 passed, 1 skipped, 1 xfailed` (0 failed)**. `test_reexec` passes and
+the `test_tcpflushout[R-*]` tests passed (the earlier reds were nondeterministic port
+flakes that did not recur). This is the single fully-green legacy run against the baseline
+build that task 4.1 requires. (The 1 skip is `test_userpass`, correctly excluded on a
+baseline build; the 1 xfail is an expected-fail in the stock suite.)
+
+### Cross-run analysis (the runs leading up to the green result)
 
 | Test | Run 1 (binary `dropbear_baseline`) | Run 2 (binary `dropbear`) | Verdict |
 |------|-----------------------------------|---------------------------|---------|

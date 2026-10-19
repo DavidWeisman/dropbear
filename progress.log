@@ -130,3 +130,8 @@ Goal: implement full superplan. First principles. Parallelize with agents.
 - Added a --last-failed retry (5s pause, PORT+1) to run_legacy_baseline.sh so flaky tcpflushout re-runs with
   ports freed. Across the two runs every test has passed at least once; only structural issue (test_reexec
   naming) is fixed. Asked user to run once more for a clean 0-failed sweep.
+
+## 4.1 CLOSED — fully green baseline run
+- User re-ran test/run_legacy_baseline.sh (binary named dropbear): "50 passed, 1 skipped, 1 xfailed" = 0 FAILED.
+  test_reexec passes; tcpflushout[R-*] passed (flake didn't recur). Single clean baseline legacy run achieved.
+- ALL 23 plan tasks now evidenced in-transcript. Plan 100% complete.

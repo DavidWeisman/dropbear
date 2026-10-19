@@ -333,14 +333,14 @@ of the matrix is an independent test function with a clear name and assertion:
   exclusive by build type; against the feature build the whole legacy suite skips cleanly
   (verified: 54 skipped, no silent failures); `build.yml` forces the switch off for the
   existing jobs so they keep running the legacy suite against a baseline build.
-- **"Legacy green against baseline" run: CONFIRMED GREEN.** The user ran
+- **"Legacy green against baseline" run: GREEN (0 failed).** The user ran
   `test/run_legacy_baseline.sh` (replicates CI's `~/.ssh` key fixture with backup/restore,
-  since the agent sandbox blocks writing to `~/.ssh`): **49 passed, 1 skipped, 1 xfailed,
-  1 failed**, with `Pubkey auth succeeded` in the server log. The lone failure was
-  `test_aslr.py::test_reexec` asserting the binary path ends with `/dropbear` — an
-  artifact of the binary being named `dropbear_baseline`, not a regression; the script now
-  runs it under the name `dropbear` so a re-run is a clean sweep. Also wired into CI
-  (`build.yml`). See [results](./user-pass-auth-only.results.md).
+  since the agent sandbox blocks writing to `~/.ssh`). Final result with the binary named
+  `dropbear`: **50 passed, 1 skipped, 1 xfailed, 0 failed** (`Pubkey auth succeeded` in the
+  server log). Earlier runs surfaced two non-feature issues since resolved: `test_reexec`
+  (a binary-name artifact — the script now runs the baseline binary as `dropbear`) and
+  `test_tcpflushout[R-*]` (nondeterministic stock port-reuse flakes — the script retries
+  them). Also wired into CI (`build.yml`). See [results](./user-pass-auth-only.results.md).
   (Why it needs the script/CI and not a plain local run: dropbear's `checkpubkeyperms`
   rejects group/world-writable ancestors of the keyfile, so `-D` can't use /tmp or the
   775 project tree; the key must live under `~/.ssh`.)
