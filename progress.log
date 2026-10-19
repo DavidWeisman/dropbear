@@ -33,6 +33,23 @@ Goal: implement full superplan. First principles. Parallelize with agents.
   * no-cred start -> "Early exit: No login credentials configured..."
   * -s -> "Invalid option -s"
   * credentialed start -> "Not backgrounding" (listens)
-- NEXT: commit M1-M3, then M4 (automated tests) + M5 (manual e2e). M4.1 reconciliation: default-on switch
-  removes pubkey/system auth, so legacy test/ suite needs a baseline (switch-off) build; new suite targets
-  feature build with asyncssh password login.
+- [2026-10-19] M1-M3 committed (a5029cfc, 746f38b1).
+
+## Milestone 4 (automated tests)
+- Env: NO pip/venv-pip (python3.14-venv missing), NO asyncssh/paramiko/sshpass. HAVE openssh `ssh` + stdlib pty.
+  => Pivoted password driver to OpenSSH client over a pty (expect-style), stdlib only.
+- Files: test/userpass_driver.py (stdlib driver: ssh_password + spawn_server), test/test_userpass.py (pytest
+  suite, imports driver), test/run_userpass_checks.py (no-pytest runner), conftest.py (options + build-type
+  detection + mutual-exclusion of legacy vs feature suites), test/Makefile(.in) targets (userpass,
+  userpass-full, userpass-checks, ../dropbear_baked), .github/workflows/build.yml (force switch OFF for all
+  existing jobs so legacy suite stays valid; new "user/password-only auth" job runs run_userpass_checks.py).
+- BUGS FOUND & FIXED while testing:
+  * PTY sessions segfaulted: loginrec.c login_init_entry() does getpwnam(username) -> dropbear_exit "Cannot
+    find user" -> crash. Fixed: under the switch, li->uid = geteuid() (no getpwnam). THIRD getpwnam dep, now
+    handled (others were svr-auth checkusername + svr-chansession pty).
+  * Startup message was clipped by dbutil fmtbuf[300]; shortened it and front-loaded -U/-Z.
+- RESULT: run_userpass_checks.py = 11/11 PASS against feature build + baked binary (login matrix, pubkey
+  refused, -s gone, startup refusal, session identity pty on/off, baked login, CLI override both directions).
+- IN PROGRESS: verifying baseline (switch-off) build restores stock behavior (-s back, pubkey back, -U gone).
+- NEXT: confirm baseline build, commit M4, then M5 (results write-up / sign-off). Do NOT commit binaries
+  (dropbear, dbclient, dropbear_baked) or the exported .txt.

@@ -30,4 +30,8 @@ tags
 /test/venv/
 /test/init/
 /test/fakekey
+/test/fakekey.pub
+/test/venv_setup.log
+/test/__pycache__/
+/dropbear_baked
 .vscode/

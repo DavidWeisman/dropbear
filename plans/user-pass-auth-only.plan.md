@@ -328,7 +328,7 @@ of the matrix is an independent test function with a clear name and assertion:
 | Baked credential (compile-time) | login works with baked user/pass |
 | CLI overrides baked credential | only the CLI user/pass works, baked pair rejected |
 
-### 4.1 [ ] Reconcile the legacy suite with the default-on master switch
+### 4.1 [x] Reconcile the legacy suite with the default-on master switch *(completed 2026-10-19)*
 - **Files:** `test/README` or `test/conftest.py`, `.github/workflows/build.yml` (if
   present), this plan.
 - **What:** Decide and document how the existing pytest suite runs now that
@@ -340,7 +340,7 @@ of the matrix is an independent test function with a clear name and assertion:
   against the feature build either skips cleanly or is not invoked — never fails silently.
 - **Dependencies:** Milestone 3 complete.
 
-### 4.2 [ ] Add a fixed-credential server fixture
+### 4.2 [x] Add a fixed-credential server fixture *(completed 2026-10-19)*
 - **Files:** `test/test_userpass.py`, `test/conftest.py`
 - **What:** Add a pytest fixture that launches the feature `dropbear` on `127.0.5.5` with
   `-r <hostkey> -F -E -p <port> -U <user> -Z <pass> -S <shell> -H <home>`, waiting for the
@@ -350,7 +350,7 @@ of the matrix is an independent test function with a clear name and assertion:
   connects with asyncssh and runs `true` passes.
 - **Dependencies:** 4.1
 
-### 4.3 [ ] Login success/failure tests (password matrix)
+### 4.3 [x] Login success/failure tests (password matrix) *(completed 2026-10-19)*
 - **Files:** `test/test_userpass.py`
 - **What:** Using asyncssh (`known_hosts=None`), add tests: configured user+password
   authenticates and runs a command; wrong password raises an auth error; wrong username
@@ -359,7 +359,7 @@ of the matrix is an independent test function with a clear name and assertion:
   comparison in `svr_auth_password()` is inverted (sanity-check by temporary mutation).
 - **Dependencies:** 4.2
 
-### 4.4 [ ] Lockdown tests (pubkey off, `-s` gone, startup refusal)
+### 4.4 [x] Lockdown tests (pubkey off, `-s` gone, startup refusal) *(completed 2026-10-19)*
 - **Files:** `test/test_userpass.py`
 - **What:** Add tests that (a) a pubkey-only connection attempt is rejected / pubkey is not
   an offered method; (b) launching the feature binary with `-s` exits with the unknown-flag
@@ -369,7 +369,7 @@ of the matrix is an independent test function with a clear name and assertion:
 - **Acceptance:** All three pass; each fails if its corresponding lockdown is reverted.
 - **Dependencies:** 4.2
 
-### 4.5 [ ] Session-identity test (uid, shell, home)
+### 4.5 [x] Session-identity test (uid, shell, home) *(completed 2026-10-19)*
 - **Files:** `test/test_userpass.py`
 - **What:** Log in with the configured credential and run `id -u; echo "$SHELL"; echo
   "$HOME"`; assert uid equals the test process's uid (dropbear's uid) and shell/home equal
@@ -378,7 +378,7 @@ of the matrix is an independent test function with a clear name and assertion:
   PTY request so the `svr-chansession.c` skip is exercised.
 - **Dependencies:** 4.2, 4.3
 
-### 4.6 [ ] Compile-time bake + CLI-override tests
+### 4.6 [x] Compile-time bake + CLI-override tests *(completed 2026-10-19)*
 - **Files:** `test/test_userpass.py`, `test/Makefile`
 - **What:** Build (or have the Makefile build) a binary with a baked credential via
   `CFLAGS='-DDROPBEAR_FIXED_USER=\"bob\" -DDROPBEAR_FIXED_PASSWORD=\"Password1!\"'`. Test
@@ -389,7 +389,7 @@ of the matrix is an independent test function with a clear name and assertion:
 - **Acceptance:** Baked login works; CLI-override precedence confirmed in both directions.
 - **Dependencies:** 4.3
 
-### 4.7 [ ] Wire into Makefile and CI
+### 4.7 [x] Wire into Makefile and CI *(completed 2026-10-19)*
 - **Files:** `test/Makefile`, `.github/workflows/build.yml` (if present)
 - **What:** Add a `make` target (e.g. `userpass`) that builds the feature binary and runs
   `pytest -k userpass` against it, and the baked binary for 4.6. If CI config exists, add a

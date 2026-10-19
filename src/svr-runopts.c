@@ -558,9 +558,8 @@ void svr_getopts(int argc, char ** argv) {
 	 * run without one. (-h/-V/-Q have already exited above, so they still work.) */
 	if (svr_opts.fixed_user == NULL || svr_opts.fixed_user[0] == '\0'
 			|| svr_opts.fixed_password == NULL || svr_opts.fixed_password[0] == '\0') {
-		dropbear_exit("No login credentials configured. This build requires a fixed "
-			"username and password: set DROPBEAR_FIXED_USER and DROPBEAR_FIXED_PASSWORD "
-			"at compile time, or pass -U <user> -Z <password> on the command line.");
+		dropbear_exit("No login credentials set. Pass -U <user> -Z <password> "
+			"(or compile with DROPBEAR_FIXED_USER / DROPBEAR_FIXED_PASSWORD).");
 	}
 #endif
 }

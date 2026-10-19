@@ -255,7 +255,9 @@ int
 login_init_entry(struct logininfo *li, int pid, const char *username,
 		 const char *hostname, const char *line)
 {
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 	struct passwd *pw;
+#endif
 
 	memset(li, 0, sizeof(*li));
 
@@ -267,11 +269,18 @@ login_init_entry(struct logininfo *li, int pid, const char *username,
 
 	if (username) {
 		strlcpy(li->username, username, sizeof(li->username));
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+		/* Fixed-credential mode: the login name is not a host account, so
+		 * record the uid the session actually runs as rather than looking it
+		 * up (getpwnam would fail for the fabricated username). */
+		li->uid = geteuid();
+#else
 		pw = getpwnam(li->username);
 		if (pw == NULL)
 			dropbear_exit("login_init_entry: Cannot find user \"%s\"",
 					li->username);
 		li->uid = pw->pw_uid;
+#endif
 	}
 
 	if (hostname)
