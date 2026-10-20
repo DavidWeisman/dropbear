@@ -27,6 +27,7 @@
 #include "signkey.h"
 #include "buffer.h"
 #include "dbutil.h"
+#include "dbrandom.h"
 #include "algo.h"
 #include "ecdsa.h"
 
@@ -722,6 +723,32 @@ void load_all_hostkeys() {
 		loadhostkey(ED25519_PRIV_FILENAME, 0);
 #endif
 	}
+
+#if DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA
+	/* No host key was supplied (-r) or found (default files), and we're not
+	 * generating one to a file via -R: make an ephemeral ECDSA key in memory so
+	 * the server needs no key file, dropbearkey run, or /etc/dropbear. A fresh
+	 * key each start means the fingerprint changes between runs. */
+	if (!svr_opts.delay_hostkey
+			&& !svr_opts.hostkey->rsakey
+			&& !svr_opts.hostkey->ed25519key
+			&& !svr_opts.hostkey->ecckey256
+			&& !svr_opts.hostkey->ecckey384
+			&& !svr_opts.hostkey->ecckey521) {
+		/* Key generation needs the PRNG; load_all_hostkeys() runs before the
+		 * normal per-connection seeding, so seed it here first. */
+		ecc_key *gen;
+		seedrandom();
+		gen = gen_ecdsa_priv_key(ECDSA_DEFAULT_SIZE);
+		if (gen) {
+			void **kptr = signkey_key_ptr(svr_opts.hostkey, ecdsa_signkey_type(gen));
+			if (kptr) {
+				*kptr = gen;
+				dropbear_log(LOG_INFO, "Using ephemeral in-memory host key");
+			}
+		}
+	}
+#endif /* DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA */
 
 #if DROPBEAR_RSA
 	if (!svr_opts.delay_hostkey && !svr_opts.hostkey->rsakey) {

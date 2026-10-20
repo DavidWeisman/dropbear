@@ -60,6 +60,25 @@ def test_userpass_connect_smoke(userpass_dropbear):
     assert status == 0
 
 
+# ephemeral in-memory host key: server starts and authenticates with NO -r
+# (no host key file / dropbearkey / /etc/dropbear setup)
+def test_ephemeral_hostkey_no_keyfile(request):
+    if request.config.option.remote:
+        pytest.skip("local feature build only")
+    opt = request.config.option
+    port = str(int(opt.userpass_port) + 10)
+    p = spawn_server(opt.dropbear, [
+        "-p", LOCALADDR + ":" + port, "-F", "-E",   # note: no -r
+        "-U", opt.userpass_user, "-Z", opt.userpass_pass,
+    ])
+    try:
+        status, out = ssh_password(LOCALADDR, port, opt.userpass_user,
+                                   opt.userpass_pass, "echo ephem_ok")
+        assert status == 0 and "ephem_ok" in out, out
+    finally:
+        p.terminate()
+
+
 # 4.3 login success / failure matrix ----------------------------------------
 
 def test_login_correct_credentials(userpass_dropbear):

@@ -293,6 +293,13 @@ group1 in Dropbear server too */
 #define DROPBEAR_FIXED_SHELL "/bin/sh"
 #define DROPBEAR_FIXED_HOME "/"
 
+/* Generate an ephemeral host key in memory at startup when none is supplied
+ * (no dropbearkey, no -r, no -R, no /etc/dropbear, no files on disk). A new
+ * key is made each start, so the host-key fingerprint changes between runs.
+ * Pass -r <file> to use a persistent key instead. Defaults to the
+ * user/password-only feature; set to 0 to keep stock "needs a key" behavior. */
+#define DROPBEAR_EPHEMERAL_HOSTKEY DROPBEAR_USER_PASS_AUTH_ONLY
+
 /* Client authentication options */
 #define DROPBEAR_CLI_PASSWORD_AUTH 1
 #define DROPBEAR_CLI_PUBKEY_AUTH 1

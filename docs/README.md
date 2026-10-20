@@ -50,22 +50,21 @@ file ./dropbear                     # → "statically linked"
 
 ## 2. Run the server
 
-The server needs a **host key** (its own identity — unrelated to the login credential) and
-a **credential**.
+Just a credential — **one command, nothing else to set up:**
 
 ```bash
-# one-time: generate a host key (lives in RAM via /dev/shm, nothing written to disk)
-./dropbearkey -t ecdsa -f /dev/shm/hk
-
-# run it (foreground, logs to this terminal)
-./dropbear -r /dev/shm/hk -p 2222 -F -E -U bob -Z Password1
+./dropbear -p 2222 -F -E -U bob -Z Password1
 ```
+
+Every SSH server needs a **host key** (its own identity, unrelated to the login
+credential). This fork **generates one in memory at startup** when you don't supply one —
+no `dropbearkey`, no key file, no `/etc/dropbear`, no root. You'll see
+`Using ephemeral in-memory host key` in the log.
 
 Flags used:
 
 | Flag | Meaning |
 |------|---------|
-| `-r <file>` | host key file (make it once with `dropbearkey`) |
 | `-p 2222` | listen port (2222 is unprivileged — no `sudo` needed) |
 | `-F` | stay in the foreground (Ctrl-C to stop) |
 | `-E` | log to stderr (watch connections/auth live) |
@@ -73,6 +72,7 @@ Flags used:
 | `-Z <password>` | login password |
 | `-S <shell>` | session shell (default `/bin/sh`) |
 | `-H <dir>` | session home / working dir (default `/`) |
+| `-r <file>` | *(optional)* use a persistent host key instead of the ephemeral one |
 
 The server **refuses to start** with no credential:
 ```
@@ -80,8 +80,22 @@ Early exit: No login credentials set. Pass -U <user> -Z <password>
 (or compile with DROPBEAR_FIXED_USER / DROPBEAR_FIXED_PASSWORD).
 ```
 
-> Avoid `-R` (auto-generate host keys): it writes to `/etc/dropbear/` and fails if that
-> directory doesn't exist. The explicit `-r` key above is simpler and needs no root.
+### Host key: ephemeral vs. persistent
+
+- **Ephemeral (default):** a fresh key is made each start, in RAM only. Simplest, zero
+  setup — but the fingerprint changes between runs, so clients will warn
+  "host identification has changed" on reconnect (fine for a throwaway/test server; see
+  the client tips below).
+- **Persistent:** generate a key once and pass it with `-r` so the fingerprint is stable:
+  ```bash
+  ./dropbearkey -t ecdsa -f /dev/shm/hk        # once (/dev/shm = RAM, no disk)
+  ./dropbear -r /dev/shm/hk -p 2222 -F -E -U bob -Z Password1
+  ```
+  An explicit `-r` (or existing readable keys in `/etc/dropbear/`) always takes precedence
+  over the ephemeral key.
+
+> Avoid `-R` (dropbear's built-in auto-generate): it *writes* keys to `/etc/dropbear/` and
+> fails if that directory isn't writable. The in-memory key above needs no filesystem at all.
 
 ---
 

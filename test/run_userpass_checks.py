@@ -79,6 +79,17 @@ def main():
     finally:
         srv.terminate()
 
+    # ephemeral host key: server starts + authenticates with NO -r
+    srv2 = spawn_server(a.dropbear, [
+        "-p", LOCALADDR + ":" + str(port + 4), "-F", "-E",   # no -r
+        "-U", a.user, "-Z", a.password,
+    ])
+    try:
+        st, out = ssh_password(LOCALADDR, port + 4, a.user, a.password, "echo ephem_ok")
+        check("ephemeral host key: starts + login with no -r", st == 0 and "ephem_ok" in out, out)
+    finally:
+        srv2.terminate()
+
     # 4.4 -s removed
     r = subprocess.run(a.dropbear.split() + ["-s", "-F", "-E", "-p", LOCALADDR + ":22790"],
                        stderr=subprocess.PIPE, text=True, timeout=10)
