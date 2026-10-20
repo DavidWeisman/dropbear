@@ -27,7 +27,7 @@
 #include "signkey.h"
 #include "buffer.h"
 #include "dbutil.h"
-#include "dbrandom.h"
+#include "gensignkey.h"
 #include "algo.h"
 #include "ecdsa.h"
 
@@ -726,27 +726,26 @@ void load_all_hostkeys() {
 
 #if DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA
 	/* No host key was supplied (-r) or found (default files), and we're not
-	 * generating one to a file via -R: make an ephemeral ECDSA key in memory so
-	 * the server needs no key file, dropbearkey run, or /etc/dropbear. A fresh
-	 * key each start means the fingerprint changes between runs. */
+	 * generating one to a file via -R: auto-manage an ECDSA key at a fixed
+	 * RAM-backed path so the server needs no key file, dropbearkey run,
+	 * /etc/dropbear, or root. signkey_generate() seeds the PRNG itself and
+	 * writes atomically; skip_exist=1 makes it a no-op if the key already
+	 * exists (created by this process at startup, or by a racing re-exec'd
+	 * child). Every connection then loads the SAME file, so the host-key
+	 * fingerprint is stable for the whole server's lifetime. */
 	if (!svr_opts.delay_hostkey
 			&& !svr_opts.hostkey->rsakey
 			&& !svr_opts.hostkey->ed25519key
 			&& !svr_opts.hostkey->ecckey256
 			&& !svr_opts.hostkey->ecckey384
 			&& !svr_opts.hostkey->ecckey521) {
-		/* Key generation needs the PRNG; load_all_hostkeys() runs before the
-		 * normal per-connection seeding, so seed it here first. */
-		ecc_key *gen;
-		seedrandom();
-		gen = gen_ecdsa_priv_key(ECDSA_DEFAULT_SIZE);
-		if (gen) {
-			void **kptr = signkey_key_ptr(svr_opts.hostkey, ecdsa_signkey_type(gen));
-			if (kptr) {
-				*kptr = gen;
-				dropbear_log(LOG_INFO, "Using ephemeral in-memory host key");
-			}
-		}
+		char epath[128];
+		snprintf(epath, sizeof(epath), "%s/dropbear_ephemeral_hostkey_%u",
+				DROPBEAR_EPHEMERAL_HOSTKEY_DIR, (unsigned int)geteuid());
+		signkey_generate(DROPBEAR_SIGNKEY_ECDSA_KEYGEN, ECDSA_DEFAULT_SIZE,
+				epath, 1);
+		loadhostkey(epath, 0);
+		dropbear_log(LOG_INFO, "Using ephemeral host key %s", epath);
 	}
 #endif /* DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA */
 

@@ -57,9 +57,9 @@ Just a credential — **one command, nothing else to set up:**
 ```
 
 Every SSH server needs a **host key** (its own identity, unrelated to the login
-credential). This fork **generates one in memory at startup** when you don't supply one —
-no `dropbearkey`, no key file, no `/etc/dropbear`, no root. You'll see
-`Using ephemeral in-memory host key` in the log.
+credential). This fork **auto-manages one** when you don't supply one — no `dropbearkey`,
+no `-r`, no `/etc/dropbear`, no root. You'll see `Using ephemeral host key …` in the log.
+The key is stable for the server's lifetime (details below).
 
 Flags used:
 
@@ -82,20 +82,24 @@ Early exit: No login credentials set. Pass -U <user> -Z <password>
 
 ### Host key: ephemeral vs. persistent
 
-- **Ephemeral (default):** a fresh key is made each start, in RAM only. Simplest, zero
-  setup — but the fingerprint changes between runs, so clients will warn
-  "host identification has changed" on reconnect (fine for a throwaway/test server; see
-  the client tips below).
-- **Persistent:** generate a key once and pass it with `-r` so the fingerprint is stable:
+- **Auto-managed (default):** when you pass no `-r`, the server generates an ECDSA key once
+  at a fixed RAM-backed path — `/dev/shm/dropbear_ephemeral_hostkey_<uid>` (tmpfs = RAM, no
+  persistent disk, no root, `0600`). Every connection reuses that file, so **the fingerprint
+  is stable for the server's lifetime** (and across restarts until the file is removed or the
+  machine reboots) — reconnects don't trigger "host identification has changed". Zero setup;
+  the operator sees none of this.
+- **Persistent:** generate a key yourself once and pass it with `-r` for a fingerprint that
+  survives reboots and is under your control:
   ```bash
-  ./dropbearkey -t ecdsa -f /dev/shm/hk        # once (/dev/shm = RAM, no disk)
-  ./dropbear -r /dev/shm/hk -p 2222 -F -E -U bob -Z Password1
+  ./dropbearkey -t ecdsa -f /etc/dropbear/hk   # once
+  ./dropbear -r /etc/dropbear/hk -p 2222 -F -E -U bob -Z Password1
   ```
   An explicit `-r` (or existing readable keys in `/etc/dropbear/`) always takes precedence
-  over the ephemeral key.
+  over the auto-managed key.
 
+> To force a brand-new key, delete the file: `rm -f /dev/shm/dropbear_ephemeral_hostkey_*`.
 > Avoid `-R` (dropbear's built-in auto-generate): it *writes* keys to `/etc/dropbear/` and
-> fails if that directory isn't writable. The in-memory key above needs no filesystem at all.
+> fails if that directory isn't writable; the auto-managed key above needs no root.
 
 ---
 
@@ -122,10 +126,11 @@ ssh bob@127.0.0.1 -p 2222 'id -u; echo $SHELL $HOME'
 Tips:
 - The port goes with `-p`, not in the hostname (`ssh bob@localhost -p 2222`, **not**
   `bob@localhost:2222`).
-- Regenerating the host key changes its fingerprint, so `ssh` may complain
-  ("REMOTE HOST IDENTIFICATION HAS CHANGED"). Clear the old entry:
-  `ssh-keygen -R '[127.0.0.1]:2222'`. For a throwaway test server you can skip the check
-  entirely with `ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no ...`.
+- The auto-managed host key is stable, so the normal flow works: accept the key once on the
+  first connect, and reconnects are clean. You'd only see "REMOTE HOST IDENTIFICATION HAS
+  CHANGED" if you *delete* the key file (or use your own `-r` and change it) — then clear the
+  stale entry with `ssh-keygen -R '[127.0.0.1]:2222'`. For a throwaway server you can skip
+  host-key checking entirely: `ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no ...`.
 
 ---
 

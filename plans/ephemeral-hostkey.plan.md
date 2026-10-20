@@ -95,12 +95,21 @@ with no key supplied generates an ephemeral ECDSA host key in RAM at startup and
 normally — no key command, no file, no root — while `-r`/`-R`/default keys still take
 precedence.
 
-### 1.1 [x] Generate an in-memory host key when none is supplied *(completed 2026-10-20)*
-- Done in `src/svr-runopts.c` `load_all_hostkeys()` via `gen_ecdsa_priv_key(ECDSA_DEFAULT_SIZE)`
-  + `signkey_key_ptr(..., ecdsa_signkey_type(gen))`, gated by new `DROPBEAR_EPHEMERAL_HOSTKEY`
-  (default = master switch) in `default_options.h`. Needed `seedrandom()` first +
-  `#include "dbrandom.h"`: `load_all_hostkeys()` runs before the per-connection seeding, so
-  generation aborted with "seedrandom not done" until seeded.
+### 1.1 [x] Generate a host key when none is supplied *(completed 2026-10-20)*
+- **First attempt (pure in-memory) had a bug:** with dropbear's re-exec model
+  (`DROPBEAR_REEXEC 1`), every connection re-execs a fresh process that re-runs
+  `load_all_hostkeys()` and generated a *new* in-memory key — so the host-key fingerprint
+  changed on every reconnect ("REMOTE HOST IDENTIFICATION HAS CHANGED"), even without a
+  server restart. (Tests missed it because they used `UserKnownHostsFile=/dev/null`.)
+- **Fix (shipped):** in `load_all_hostkeys()` (`src/svr-runopts.c`), when no key was
+  supplied/found and `-R` is off, generate an ECDSA key once at a fixed RAM-backed path
+  `/dev/shm/dropbear_ephemeral_hostkey_<uid>` via
+  `signkey_generate(DROPBEAR_SIGNKEY_ECDSA_KEYGEN, ECDSA_DEFAULT_SIZE, path, 1)` then
+  `loadhostkey(path, 0)`. `skip_exist=1` makes it a no-op if the file already exists, so
+  every re-exec'd child loads the SAME key → stable fingerprint for the server's lifetime.
+  `signkey_generate()` seeds the PRNG itself (no explicit `seedrandom()` needed). New options
+  `DROPBEAR_EPHEMERAL_HOSTKEY` (default = master switch) and `DROPBEAR_EPHEMERAL_HOSTKEY_DIR`
+  (`/dev/shm`) in `default_options.h`. Command line is unchanged. Key file is `0600`.
 - **Files:** `src/svr-runopts.c` (`load_all_hostkeys()`, ~lines 700–724); optionally
   `src/default_options.h` if adding a `DROPBEAR_EPHEMERAL_HOSTKEY` sub-define.
 - **What:** After the default-key loading block and before the per-type
@@ -117,6 +126,12 @@ precedence.
 - **Dependencies:** None
 
 ### 1.2 [x] Test: server starts and authenticates with no key file *(completed 2026-10-20)*
+- Added `test_ephemeral_hostkey_no_keyfile` (starts + login with no `-r`) **and**
+  `test_ephemeral_hostkey_stable_across_reconnect` (connect → disconnect → reconnect to the
+  same running server, verifying the host key is unchanged — the regression guard for the
+  re-exec bug). `userpass_driver.ssh_password()` gained `known_hosts`/`strict` params so a
+  test can verify the host key with a persistent known_hosts. Mirrored in
+  `run_userpass_checks.py`. Suite: 13/13 (pytest and stdlib runner).
 - **Files:** `test/test_userpass.py`, `test/run_userpass_checks.py`, `test/userpass_driver.py`
   (fixture/launch helper).
 - **What:** Add a test/check that launches the feature `dropbear` **without `-r`** (and

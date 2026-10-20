@@ -20,18 +20,34 @@ AUTH_TIMEOUT = 20
 
 
 def ssh_password(host, port, user, password, command,
-                 want_pty=False, extra_opts=None, timeout=AUTH_TIMEOUT):
+                 want_pty=False, extra_opts=None, timeout=AUTH_TIMEOUT,
+                 known_hosts=None, strict="accept-new"):
     """Run `ssh user@host command`, feeding `password` to the prompt via a pty.
 
     Returns (exit_status, output_text). exit_status is the ssh client's exit
     code (0 = success; non-zero, usually 255 = connection/auth failure).
-    `password` may be None for tests that must not supply one (forced-pubkey)."""
+    `password` may be None for tests that must not supply one (forced-pubkey).
+
+    By default the host key check is off (throwaway `/dev/null` known_hosts).
+    Pass `known_hosts=<path>` to use a persistent file and `strict` to control
+    StrictHostKeyChecking (e.g. "accept-new" then "yes") so a test can verify
+    the host key is stable across reconnects."""
+    if known_hosts is not None:
+        hostkey_opts = [
+            "-o", "StrictHostKeyChecking=" + strict,
+            "-o", "UserKnownHostsFile=" + known_hosts,
+            "-o", "GlobalKnownHostsFile=/dev/null",
+        ]
+    else:
+        hostkey_opts = [
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "GlobalKnownHostsFile=/dev/null",
+        ]
     args = [
         SSH,
         "-p", str(port),
-        "-o", "StrictHostKeyChecking=no",
-        "-o", "UserKnownHostsFile=/dev/null",
-        "-o", "GlobalKnownHostsFile=/dev/null",
+    ] + hostkey_opts + [
         "-o", "NumberOfPasswordPrompts=1",
         "-o", "ConnectTimeout=10",
     ]

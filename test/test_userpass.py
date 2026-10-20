@@ -79,6 +79,33 @@ def test_ephemeral_hostkey_no_keyfile(request):
         p.terminate()
 
 
+# ephemeral host key is STABLE across reconnects to the same running server:
+# connect, disconnect, reconnect -- the host key must not change (regression
+# guard for the re-exec-regenerates-key bug).
+def test_ephemeral_hostkey_stable_across_reconnect(request, tmp_path):
+    if request.config.option.remote:
+        pytest.skip("local feature build only")
+    opt = request.config.option
+    port = str(int(opt.userpass_port) + 11)
+    kh = str(tmp_path / "known_hosts")
+    p = spawn_server(opt.dropbear, [
+        "-p", LOCALADDR + ":" + port, "-F", "-E",   # no -r: ephemeral key
+        "-U", opt.userpass_user, "-Z", opt.userpass_pass,
+    ])
+    try:
+        # connect #1: record the server's host key, then disconnect
+        s1, o1 = ssh_password(LOCALADDR, port, opt.userpass_user, opt.userpass_pass,
+                              "echo first", known_hosts=kh, strict="accept-new")
+        assert s1 == 0 and "first" in o1, o1
+        # connect #2 to the SAME running server, strictly verifying the stored key
+        s2, o2 = ssh_password(LOCALADDR, port, opt.userpass_user, opt.userpass_pass,
+                              "echo second", known_hosts=kh, strict="yes")
+        assert s2 == 0 and "second" in o2, o2
+        assert "IDENTIFICATION HAS CHANGED" not in o2, o2
+    finally:
+        p.terminate()
+
+
 # 4.3 login success / failure matrix ----------------------------------------
 
 def test_login_correct_credentials(userpass_dropbear):

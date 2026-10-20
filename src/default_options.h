@@ -293,12 +293,18 @@ group1 in Dropbear server too */
 #define DROPBEAR_FIXED_SHELL "/bin/sh"
 #define DROPBEAR_FIXED_HOME "/"
 
-/* Generate an ephemeral host key in memory at startup when none is supplied
- * (no dropbearkey, no -r, no -R, no /etc/dropbear, no files on disk). A new
- * key is made each start, so the host-key fingerprint changes between runs.
- * Pass -r <file> to use a persistent key instead. Defaults to the
- * user/password-only feature; set to 0 to keep stock "needs a key" behavior. */
+/* Auto-manage a host key when none is supplied (no dropbearkey, no -r, no -R,
+ * no /etc/dropbear, no root). An ECDSA key is generated once at a fixed
+ * RAM-backed path (see _DIR below) and reused by every connection, so the
+ * host-key fingerprint is stable for the server's lifetime. Pass -r <file> for
+ * a persistent key instead. Defaults to the user/password-only feature; set to
+ * 0 to keep stock "needs a key" behavior. */
 #define DROPBEAR_EPHEMERAL_HOSTKEY DROPBEAR_USER_PASS_AUTH_ONLY
+
+/* Directory for the auto-managed host key. /dev/shm is tmpfs (RAM): nothing
+ * touches persistent disk, no root needed. The file is named per-uid. If this
+ * directory isn't writable the server won't start (pass -r instead). */
+#define DROPBEAR_EPHEMERAL_HOSTKEY_DIR "/dev/shm"
 
 /* Client authentication options */
 #define DROPBEAR_CLI_PASSWORD_AUTH 1

@@ -19,6 +19,7 @@ import argparse
 import os
 import subprocess
 import sys
+import tempfile
 
 from userpass_driver import LOCALADDR, ssh_password, spawn_server
 
@@ -79,7 +80,8 @@ def main():
     finally:
         srv.terminate()
 
-    # ephemeral host key: server starts + authenticates with NO -r
+    # ephemeral host key: server starts + authenticates with NO -r, and the host
+    # key is stable across reconnects to the same running server (re-exec bug guard)
     srv2 = spawn_server(a.dropbear, [
         "-p", LOCALADDR + ":" + str(port + 4), "-F", "-E",   # no -r
         "-U", a.user, "-Z", a.password,
@@ -87,6 +89,19 @@ def main():
     try:
         st, out = ssh_password(LOCALADDR, port + 4, a.user, a.password, "echo ephem_ok")
         check("ephemeral host key: starts + login with no -r", st == 0 and "ephem_ok" in out, out)
+        kh = tempfile.mktemp(prefix="dbkh_")
+        try:
+            s1, _ = ssh_password(LOCALADDR, port + 4, a.user, a.password, "echo c1",
+                                 known_hosts=kh, strict="accept-new")
+            s2, o2 = ssh_password(LOCALADDR, port + 4, a.user, a.password, "echo c2",
+                                  known_hosts=kh, strict="yes")
+            check("ephemeral host key: stable across reconnect",
+                  s1 == 0 and s2 == 0 and "c2" in o2 and "IDENTIFICATION HAS CHANGED" not in o2, o2)
+        finally:
+            try:
+                os.remove(kh)
+            except OSError:
+                pass
     finally:
         srv2.terminate()
 
