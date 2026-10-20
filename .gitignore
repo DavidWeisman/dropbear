@@ -38,3 +38,5 @@ tags
 /dropbear_baseline
 /dropbear-static
 .vscode/
+/dropbear-auth-design-conversation.md
+/2026-*-local-command-caveat*.txt
