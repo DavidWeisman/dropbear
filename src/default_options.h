@@ -263,6 +263,49 @@ group1 in Dropbear server too */
    The resulting binary will not run on a normal system. */
 #define DROPBEAR_SVR_MULTIUSER 1
 
+/* ---------------------------------------------------------------------------
+ * User/password-only authentication (fork customisation).
+ *
+ * When DROPBEAR_USER_PASS_AUTH_ONLY is set, the server authenticates ONLY
+ * against a single fixed username+password credential. Public-key auth and the
+ * "-s" (disable-password) flag are compiled out, and the server REFUSES TO
+ * START unless both a username and a password are configured. The login
+ * username is NOT tied to a host /etc/passwd account: authenticated sessions
+ * run as the uid the dropbear process itself runs as.
+ *
+ * The credential can be baked in below (or in localoptions.h), and/or supplied
+ * at launch with -U <user> -Z <password> (CLI overrides the compile-time
+ * value). -S/-H set the session shell and home.
+ *
+ * SECURITY: a build with this enabled accepts a single fixed credential and no
+ * key auth. Use it only on an isolated/test machine; never expose it to a real
+ * network. The compile-time password is stored in plaintext in the binary.
+ * --------------------------------------------------------------------------- */
+#define DROPBEAR_USER_PASS_AUTH_ONLY 1
+
+/* Baked-in login credential. Empty string means "not set"; if neither the
+ * compile-time value nor the matching CLI flag is given, the server refuses to
+ * start. */
+#define DROPBEAR_FIXED_USER ""
+#define DROPBEAR_FIXED_PASSWORD ""
+
+/* Shell exec'd for the session and the HOME/working directory it uses. */
+#define DROPBEAR_FIXED_SHELL "/bin/sh"
+#define DROPBEAR_FIXED_HOME "/"
+
+/* Auto-manage a host key when none is supplied (no dropbearkey, no -r, no -R,
+ * no /etc/dropbear, no root). An ECDSA key is generated once at a fixed
+ * RAM-backed path (see _DIR below) and reused by every connection, so the
+ * host-key fingerprint is stable for the server's lifetime. Pass -r <file> for
+ * a persistent key instead. Defaults to the user/password-only feature; set to
+ * 0 to keep stock "needs a key" behavior. */
+#define DROPBEAR_EPHEMERAL_HOSTKEY DROPBEAR_USER_PASS_AUTH_ONLY
+
+/* Directory for the auto-managed host key. /dev/shm is tmpfs (RAM): nothing
+ * touches persistent disk, no root needed. The file is named per-uid. If this
+ * directory isn't writable the server won't start (pass -r instead). */
+#define DROPBEAR_EPHEMERAL_HOSTKEY_DIR "/dev/shm"
+
 /* Client authentication options */
 #define DROPBEAR_CLI_PASSWORD_AUTH 1
 #define DROPBEAR_CLI_PUBKEY_AUTH 1

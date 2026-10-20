@@ -50,11 +50,14 @@ static int constant_time_strcmp(const char* a, const char* b) {
  * appropriate */
 void svr_auth_password(int valid_user) {
 	
-	char * passwdcrypt = NULL; /* the crypt from /etc/passwd or /etc/shadow */
-	char * testcrypt = NULL; /* crypt generated from the user's password sent */
 	char * password = NULL;
 	unsigned int passwordlen;
 	unsigned int changepw;
+	int auth_ok = 0;
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
+	char * passwdcrypt = NULL; /* the crypt from /etc/passwd or /etc/shadow */
+	char * testcrypt = NULL; /* crypt generated from the user's password sent */
+#endif
 
 	/* check if client wants to change password */
 	changepw = buf_getbool(ses.payload);
@@ -65,11 +68,22 @@ void svr_auth_password(int valid_user) {
 	}
 
 	password = buf_getstring(ses.payload, &passwordlen);
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* Fixed-credential mode: success iff the submitted username and password
+	 * exactly match the operator-configured credential. Evaluated before the
+	 * password buffer is burned below. */
+	if (valid_user && passwordlen <= DROPBEAR_MAX_PASSWORD_LEN
+			&& strcmp(ses.authstate.username, svr_opts.fixed_user) == 0
+			&& constant_time_strcmp(password, svr_opts.fixed_password) == 0) {
+		auth_ok = 1;
+	}
+#else
 	if (valid_user && passwordlen <= DROPBEAR_MAX_PASSWORD_LEN) {
 		/* the first bytes of passwdcrypt are the salt */
 		passwdcrypt = ses.authstate.pw_passwd;
 		testcrypt = crypt(password, passwdcrypt);
 	}
+#endif
 	m_burn(password, passwordlen);
 	m_free(password);
 
@@ -89,6 +103,7 @@ void svr_auth_password(int valid_user) {
 		return;
 	}
 
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 	if (testcrypt == NULL) {
 		/* crypt() with an invalid salt like "!!" */
 		dropbear_log(LOG_WARNING, "User account '%s' is locked",
@@ -105,7 +120,10 @@ void svr_auth_password(int valid_user) {
 		return;
 	}
 
-	if (constant_time_strcmp(testcrypt, passwdcrypt) == 0) {
+	auth_ok = (constant_time_strcmp(testcrypt, passwdcrypt) == 0);
+#endif
+
+	if (auth_ok) {
 		if (svr_opts.multiauthmethod && (ses.authstate.authtypes & ~AUTH_TYPE_PASSWORD)) {
 			/* successful password authentication, but extra auth required */
 			dropbear_log(LOG_NOTICE,

@@ -168,6 +168,14 @@ jobs:
             localoptions: |
               #define DROPBEAR_CURVE25519 0
 
+          # User/password-only fork feature: build with the master switch ON
+          # (the fork default) and run the dedicated credential/lockdown matrix.
+          - name: user/password-only auth
+            feature_userpass: 1
+            # legacy pytest suite can't run against a feature build (no pubkey);
+            # the feature job runs test/run_userpass_checks.py instead.
+            runcheck: 'no'
+
           # # Fuzzers run standalone. A bit superfluous with cifuzz, but
           # # good to run the whole corpus to keep it working.
           # - name: fuzzing with address sanitizer
@@ -226,6 +234,12 @@ jobs:
       - name: localoptions
         run: |
           echo "$LOCALOPTIONS" | tee localoptions.h
+          # This fork defaults DROPBEAR_USER_PASS_AUTH_ONLY on. For every job
+          # except the dedicated feature job, force it off so the normal build
+          # matrix and the legacy "make check" suite test stock behavior.
+          if [ -z "${{ matrix.feature_userpass }}" ]; then
+            echo "#define DROPBEAR_USER_PASS_AUTH_ONLY 0" | tee -a localoptions.h
+          fi
 
       - name: nondefault
         if: ${{ matrix.nondefault }}
@@ -304,6 +318,19 @@ jobs:
       - name: check
         if: ${{ matrix.runcheck != 'no' }}
         run: make check
+
+      # User/password-only feature matrix (stdlib + OpenSSH client; no venv).
+      - name: userpass checks
+        if: ${{ matrix.feature_userpass }}
+        run: |
+          cd test
+          ../dropbearkey -t ecdsa -f fakekey
+          # Build a baked-credential binary for the override tests, then restore.
+          ( cd .. \
+            && printf '#define DROPBEAR_FIXED_USER "bob"\n#define DROPBEAR_FIXED_PASSWORD "Password1!"\n' > localoptions.h \
+            && make clean >/dev/null && make -j3 PROGS=dropbear && cp dropbear dropbear_baked \
+            && rm -f localoptions.h && make clean >/dev/null && make -j3 PROGS=dropbear )
+          python3 run_userpass_checks.py --dropbear=../dropbear --hostkey=fakekey --dropbear-baked=../dropbear_baked
 
       # Sanity check that the binary runs
       - name: genrsa

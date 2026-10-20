@@ -13,9 +13,30 @@ one: venv/bin/pytest fakekey
 fakekey:
 	../dropbearkey -t ecdsa -f $@
 
+# User/password-only feature suite (test_userpass.py). Runs against a feature
+# build of ../dropbear (DROPBEAR_USER_PASS_AUTH_ONLY on, the fork default).
+userpass: venv/bin/pytest fakekey
+	(source ./venv/bin/activate; pytest --hostkey=fakekey --dropbear=../dropbear test_userpass.py -v)
+
+# Same plus the baked-credential + CLI-override tests, which need a second
+# binary built with a compiled-in credential.
+userpass-full: venv/bin/pytest fakekey ../dropbear_baked
+	(source ./venv/bin/activate; pytest --hostkey=fakekey --dropbear=../dropbear --dropbear-baked=../dropbear_baked test_userpass.py -v)
+
+# No-pytest fallback: drives the same matrix with only the stdlib + OpenSSH.
+userpass-checks: fakekey
+	python3 run_userpass_checks.py --dropbear=../dropbear --hostkey=fakekey
+
+# Build a dropbear with a baked-in bob/Password1! credential via localoptions.h,
+# then restore the normal (empty-credential) build. Rebuilds the server twice.
+../dropbear_baked:
+	cd .. && printf '#define DROPBEAR_FIXED_USER "bob"\n#define DROPBEAR_FIXED_PASSWORD "Password1!"\n' > localoptions.h \
+		&& $(MAKE) clean >/dev/null && $(MAKE) PROGS=dropbear && cp dropbear dropbear_baked \
+		&& rm -f localoptions.h && $(MAKE) clean >/dev/null && $(MAKE) PROGS=dropbear
+
 venv/bin/pytest: $(srcdir)/requirements.txt
 	python3 -m venv init venv
 	./venv/bin/pip install --upgrade pip
 	./venv/bin/pip install -r $(srcdir)/requirements.txt
 
-.PHONY: test
+.PHONY: test userpass userpass-full userpass-checks

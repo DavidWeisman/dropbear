@@ -27,6 +27,7 @@
 #include "signkey.h"
 #include "buffer.h"
 #include "dbutil.h"
+#include "gensignkey.h"
 #include "algo.h"
 #include "ecdsa.h"
 
@@ -82,10 +83,20 @@ static void printhelp(const char * progname) {
 					"-G		Restrict logins to members of specified group\n"
 #endif
 #if DROPBEAR_SVR_PASSWORD_AUTH || DROPBEAR_SVR_PAM_AUTH
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 					"-s		Disable password logins\n"
+#endif
 					"-g		Disable password logins for root\n"
 					"-B		Allow blank password logins\n"
 					"-t		Enable two-factor authentication (both password and public key required)\n"
+#endif
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+					"-U user		Fixed login username (user/password-only auth)\n"
+					"-Z password	Fixed login password\n"
+					"		(-U/-Z override the compile-time credential; both are\n"
+					"		required, else the server refuses to start)\n"
+					"-S shell	Session shell (default " DROPBEAR_FIXED_SHELL ")\n"
+					"-H dir		Session home directory (default " DROPBEAR_FIXED_HOME ")\n"
 #endif
 					"-T		Maximum authentication tries (default %d)\n"
 #if DROPBEAR_SVR_LOCALANYFWD
@@ -196,6 +207,12 @@ void svr_getopts(int argc, char ** argv) {
 #endif
 	svr_opts.pass_on_env = 0;
 	svr_opts.reexec_childpipe = -1;
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	svr_opts.fixed_user = DROPBEAR_FIXED_USER;
+	svr_opts.fixed_password = DROPBEAR_FIXED_PASSWORD;
+	svr_opts.fixed_shell = DROPBEAR_FIXED_SHELL;
+	svr_opts.fixed_home = DROPBEAR_FIXED_HOME;
+#endif
 
 #ifndef DISABLE_ZLIB
 	opts.compression = 1;
@@ -334,10 +351,26 @@ void svr_getopts(int argc, char ** argv) {
 				case 'T':
 					next = &maxauthtries_arg;
 					break;
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+				case 'U':
+					next = &svr_opts.fixed_user;
+					break;
+				case 'Z':
+					next = &svr_opts.fixed_password;
+					break;
+				case 'S':
+					next = &svr_opts.fixed_shell;
+					break;
+				case 'H':
+					next = &svr_opts.fixed_home;
+					break;
+#endif
 #if DROPBEAR_SVR_PASSWORD_AUTH || DROPBEAR_SVR_PAM_AUTH
+#if !DROPBEAR_USER_PASS_AUTH_ONLY
 				case 's':
 					svr_opts.noauthpass = 1;
 					break;
+#endif
 				case 'g':
 					svr_opts.norootpass = 1;
 					break;
@@ -520,6 +553,16 @@ void svr_getopts(int argc, char ** argv) {
 		print_algos(algo_print_arg);
 		/* No return */
 	}
+
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* This build authenticates only against a fixed credential, so it must not
+	 * run without one. (-h/-V/-Q have already exited above, so they still work.) */
+	if (svr_opts.fixed_user == NULL || svr_opts.fixed_user[0] == '\0'
+			|| svr_opts.fixed_password == NULL || svr_opts.fixed_password[0] == '\0') {
+		dropbear_exit("No login credentials set. Pass -U <user> -Z <password> "
+			"(or compile with DROPBEAR_FIXED_USER / DROPBEAR_FIXED_PASSWORD).");
+	}
+#endif
 }
 
 static void addportandaddress(const char* spec) {
@@ -680,6 +723,31 @@ void load_all_hostkeys() {
 		loadhostkey(ED25519_PRIV_FILENAME, 0);
 #endif
 	}
+
+#if DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA
+	/* No host key was supplied (-r) or found (default files), and we're not
+	 * generating one to a file via -R: auto-manage an ECDSA key at a fixed
+	 * RAM-backed path so the server needs no key file, dropbearkey run,
+	 * /etc/dropbear, or root. signkey_generate() seeds the PRNG itself and
+	 * writes atomically; skip_exist=1 makes it a no-op if the key already
+	 * exists (created by this process at startup, or by a racing re-exec'd
+	 * child). Every connection then loads the SAME file, so the host-key
+	 * fingerprint is stable for the whole server's lifetime. */
+	if (!svr_opts.delay_hostkey
+			&& !svr_opts.hostkey->rsakey
+			&& !svr_opts.hostkey->ed25519key
+			&& !svr_opts.hostkey->ecckey256
+			&& !svr_opts.hostkey->ecckey384
+			&& !svr_opts.hostkey->ecckey521) {
+		char epath[128];
+		snprintf(epath, sizeof(epath), "%s/dropbear_ephemeral_hostkey_%u",
+				DROPBEAR_EPHEMERAL_HOSTKEY_DIR, (unsigned int)geteuid());
+		signkey_generate(DROPBEAR_SIGNKEY_ECDSA_KEYGEN, ECDSA_DEFAULT_SIZE,
+				epath, 1);
+		loadhostkey(epath, 0);
+		dropbear_log(LOG_INFO, "Using ephemeral host key %s", epath);
+	}
+#endif /* DROPBEAR_EPHEMERAL_HOSTKEY && DROPBEAR_ECDSA */
 
 #if DROPBEAR_RSA
 	if (!svr_opts.delay_hostkey && !svr_opts.hostkey->rsakey) {

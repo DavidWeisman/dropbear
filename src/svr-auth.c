@@ -243,7 +243,28 @@ static int checkusername(const char *username, unsigned int userlen) {
 
 	if (ses.authstate.username == NULL) {
 		/* first request */
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+		/* Fixed-credential mode: fabricate the identity instead of a getpwnam()
+		 * lookup, so the login name need not be a real host account. The session
+		 * runs as the uid/gid the dropbear process itself runs as. svr_opts is
+		 * server-only, so this lives here rather than in common fill_passwd(). */
+		if (ses.authstate.pw_name)
+			m_free(ses.authstate.pw_name);
+		if (ses.authstate.pw_dir)
+			m_free(ses.authstate.pw_dir);
+		if (ses.authstate.pw_shell)
+			m_free(ses.authstate.pw_shell);
+		if (ses.authstate.pw_passwd)
+			m_free(ses.authstate.pw_passwd);
+		ses.authstate.pw_uid = geteuid();
+		ses.authstate.pw_gid = getegid();
+		ses.authstate.pw_name = m_strdup(username);
+		ses.authstate.pw_dir = m_strdup(svr_opts.fixed_home);
+		ses.authstate.pw_shell = m_strdup(svr_opts.fixed_shell);
+		ses.authstate.pw_passwd = m_strdup("x"); /* non-empty sentinel; never used for crypt */
+#else
 		fill_passwd(username);
+#endif
 		ses.authstate.username = m_strdup(username);
 	} else {
 		/* check username hasn't changed */
@@ -312,6 +333,13 @@ static int checkusername(const char *username, unsigned int userlen) {
 		usershell = "/bin/sh";
 	}
 
+#if DROPBEAR_USER_PASS_AUTH_ONLY
+	/* Fixed-credential mode: the shell is operator-configured and need not
+	 * appear in /etc/shells, so skip the /etc/shells validation. */
+	(void)usershell;
+	(void)listshell;
+	goto goodshell;
+#else
 	/* check the shell is valid. If /etc/shells doesn't exist, getusershell()
 	 * should return some standard shells like "/bin/sh" and "/bin/csh" (this
 	 * is platform-specific) */
@@ -330,7 +358,8 @@ static int checkusername(const char *username, unsigned int userlen) {
 	dropbear_log(LOG_WARNING, "User '%s' has invalid shell, rejected",
 				ses.authstate.pw_name);
 	return DROPBEAR_FAILURE;
-	
+#endif
+
 goodshell:
 	endusershell();
 	TRACE(("matching shell"))
