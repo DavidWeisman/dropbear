@@ -36,4 +36,5 @@ tags
 /test/__pycache__/
 /dropbear_baked
 /dropbear_baseline
+/dropbear-static
 .vscode/
